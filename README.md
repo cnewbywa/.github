@@ -12,7 +12,7 @@ Both use Java 25, GraalVM native images, Keycloak, OpenFGA, React, Go and Kubern
 Shared repositories: [frontend](https://github.com/cnewbywa/frontend), [media-workers](https://github.com/cnewbywa/media-workers),
 [contracts](https://github.com/cnewbywa/contracts), [system-tests](https://github.com/cnewbywa/system-tests), [deploy](https://github.com/cnewbywa/deploy),
 [infra-aws](https://github.com/cnewbywa/infra-aws), [ai-skills](https://github.com/cnewbywa/ai-skills). This repository holds the shared
-Taskfile and setup script; reusable workflows and templates will follow.
+Taskfiles, setup script, Git hooks, reusable workflows, templates and the ruleset script.
 
 Plans: [platform-plans](https://github.com/cnewbywa/platform-plans/blob/main/docs/plans/README.md).
 
@@ -21,6 +21,14 @@ Plans: [platform-plans](https://github.com/cnewbywa/platform-plans/blob/main/doc
 ```bash
 ./scripts/setup.sh
 ```
+
+## Use from another repository
+
+- `Taskfile.yml`: include `../.github/taskfiles/common.yml` (and `maven.yml`) with `flatten: true`.
+- `lefthook.yml`: `extends: [../.github/lefthook/common.yml]`.
+- Workflows: `uses: cnewbywa/.github/.github/workflows/<name>.yml@main`.
+
+Keep this clone next to the others, in a folder named `.github`.
 
 ## Licence
 

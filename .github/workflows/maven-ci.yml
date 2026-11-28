@@ -1,0 +1,39 @@
+name: Maven CI
+on:
+  workflow_call:
+    inputs:
+      java-version:
+        type: string
+        default: "25"
+permissions:
+  contents: read
+  packages: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: repo
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: cnewbywa/.github
+          path: .github
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: liberica
+          java-version: ${{ inputs.java-version }}
+          cache: maven
+          cache-dependency-path: repo/**/pom.xml
+          server-id: github
+          server-username: GITHUB_ACTOR
+          server-password: GITHUB_TOKEN
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          repo-token: ${{ github.token }}
+      - run: task test
+        working-directory: repo
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

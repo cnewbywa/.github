@@ -11,6 +11,10 @@ LEFTHOOK_VERSION=v2.2.4
 KIND_VERSION=v0.33.0
 # renovate: datasource=github-releases depName=tilt-dev/tilt
 TILT_VERSION=v0.37.9
+# renovate: datasource=github-releases depName=gitleaks/gitleaks
+GITLEAKS_VERSION=v8.30.1
+# renovate: datasource=github-releases depName=rhysd/actionlint
+ACTIONLINT_VERSION=v1.7.12
 # renovate: datasource=npm depName=pnpm
 PNPM_VERSION=12.23.0
 NIK_SDKMAN_ID=25.0.5.1+1-nik
@@ -144,6 +148,29 @@ install_tools() {
     install -m 755 "$TMP/tilt" "$BIN_DIR/tilt"
     did "tilt $TILT_VERSION"
   fi
+
+  if have gitleaks; then ok "gitleaks"; else
+    base=https://github.com/gitleaks/gitleaks/releases/download/$GITLEAKS_VERSION
+    local leaks=gitleaks_${GITLEAKS_VERSION#v}_linux_x64.tar.gz
+    download "$base/$leaks" "$base/gitleaks_${GITLEAKS_VERSION#v}_checksums.txt" "$leaks" "$TMP/gitleaks.tgz"
+    tar -xzf "$TMP/gitleaks.tgz" -C "$TMP" gitleaks
+    install -m 755 "$TMP/gitleaks" "$BIN_DIR/gitleaks"
+    did "gitleaks $GITLEAKS_VERSION"
+  fi
+
+  if have actionlint; then ok "actionlint"; else
+    base=https://github.com/rhysd/actionlint/releases/download/$ACTIONLINT_VERSION
+    local lint=actionlint_${ACTIONLINT_VERSION#v}_linux_amd64.tar.gz
+    download "$base/$lint" "$base/actionlint_${ACTIONLINT_VERSION#v}_checksums.txt" "$lint" "$TMP/actionlint.tgz"
+    tar -xzf "$TMP/actionlint.tgz" -C "$TMP" actionlint
+    install -m 755 "$TMP/actionlint" "$BIN_DIR/actionlint"
+    did "actionlint $ACTIONLINT_VERSION"
+  fi
+
+  local apt_tool
+  for apt_tool in shellcheck jq; do
+    have "$apt_tool" && ok "$apt_tool" || todo "sudo apt install $apt_tool"
+  done
 
   if have claude; then ok "Claude Code"; else
     curl -fsSL https://claude.ai/install.sh | bash

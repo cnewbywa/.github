@@ -1,0 +1,21 @@
+# Tasks every repository shares. Include with:
+#   includes:
+#     common: {taskfile: ../.github/taskfiles/common.yml, flatten: true}
+version: "3"
+
+tasks:
+  setup:
+    desc: Check and prepare this machine (safe to run again)
+    interactive: true
+    cmds:
+      - '"{{.TASKFILE_DIR}}/../scripts/setup.sh"'
+
+  hooks:
+    desc: Install this repository's Git hooks
+    cmds:
+      - lefthook install
+
+  secrets:
+    desc: Scan the Git history for secrets
+    cmds:
+      - gitleaks git --redact --no-banner

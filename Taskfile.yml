@@ -1,5 +1,9 @@
-# Shared task commands. Other repositories include this file from a local clone.
 version: "3"
+
+includes:
+  common:
+    taskfile: ./taskfiles/common.yml
+    flatten: true
 
 tasks:
   default:
@@ -7,8 +11,8 @@ tasks:
     cmds:
       - task --list
 
-  setup:
-    desc: Check and prepare this machine (safe to run again)
-    interactive: true
+  lint:
+    desc: Check workflows and shell scripts
     cmds:
-      - '"{{.TASKFILE_DIR}}/scripts/setup.sh"'
+      - actionlint
+      - shellcheck --severity=warning scripts/*.sh

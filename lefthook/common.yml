@@ -1,0 +1,22 @@
+# Shared Git hooks. A repository's lefthook.yml contains:
+#   extends:
+#     - ../.github/lefthook/common.yml
+pre-commit:
+  parallel: true
+  jobs:
+    - name: secrets
+      run: gitleaks git --pre-commit --staged --redact --no-banner
+    - name: spotless
+      glob: "*.java"
+      run: if [ -x ./mvnw ]; then ./mvnw -q -ntp spotless:check; fi
+    - name: prettier
+      glob: "*.{ts,tsx,js,jsx,css}"
+      run: if [ -x node_modules/.bin/prettier ]; then node_modules/.bin/prettier --check {staged_files}; fi
+    - name: gofmt
+      glob: "*.go"
+      run: unformatted=$(gofmt -l {staged_files}); [ -z "$unformatted" ] || { echo "$unformatted"; exit 1; }
+
+commit-msg:
+  jobs:
+    - name: conventional-commit
+      run: '"$(git rev-parse --show-toplevel)/../.github/scripts/check-commit-msg.sh" {1}'
