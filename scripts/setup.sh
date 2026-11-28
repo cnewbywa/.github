@@ -167,6 +167,9 @@ install_tools() {
     did "actionlint $ACTIONLINT_VERSION"
   fi
 
+  have gcc && [[ -f /usr/include/zlib.h ]] && ok "C toolchain for native images" ||
+    todo "sudo apt install build-essential zlib1g-dev"
+
   local apt_tool
   for apt_tool in shellcheck jq; do
     have "$apt_tool" && ok "$apt_tool" || todo "sudo apt install $apt_tool"
