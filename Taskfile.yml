@@ -1,0 +1,14 @@
+# Shared task commands. Other repositories include this file from a local clone.
+version: "3"
+
+tasks:
+  default:
+    silent: true
+    cmds:
+      - task --list
+
+  setup:
+    desc: Check and prepare this machine (safe to run again)
+    interactive: true
+    cmds:
+      - '"{{.TASKFILE_DIR}}/scripts/setup.sh"'

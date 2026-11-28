@@ -1,0 +1,27 @@
+# Technology test project
+
+This is a technology test project: one social and team posting app, built twice to compare technologies.
+
+| Variant | Repository | Under test |
+|---|---|---|
+| Micronaut | [micronaut-platform](https://github.com/cnewbywa/micronaut-platform) | Micronaut 5, Maven, PostgreSQL, Kafka, ClickHouse |
+| Spring Boot | [spring-platform](https://github.com/cnewbywa/spring-platform) | Spring Boot 4, Gradle, MongoDB, Pulsar, Pinot |
+
+Both use Java 25, GraalVM native images, Keycloak, OpenFGA, React, Go and Kubernetes.
+
+Shared repositories: [frontend](https://github.com/cnewbywa/frontend), [media-workers](https://github.com/cnewbywa/media-workers),
+[contracts](https://github.com/cnewbywa/contracts), [system-tests](https://github.com/cnewbywa/system-tests), [deploy](https://github.com/cnewbywa/deploy),
+[infra-aws](https://github.com/cnewbywa/infra-aws), [ai-skills](https://github.com/cnewbywa/ai-skills). This repository holds the shared
+Taskfile and setup script; reusable workflows and templates will follow.
+
+Plans: [platform-plans](https://github.com/cnewbywa/platform-plans/blob/main/docs/plans/README.md).
+
+## Set up a machine
+
+```bash
+./scripts/setup.sh
+```
+
+## Licence
+
+[Apache License 2.0](LICENSE)
