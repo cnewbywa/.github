@@ -15,6 +15,7 @@ jobs:
           persist-credentials: false
       - name: Install the pinned linters
         run: |
+          # shellcheck source=/dev/null
           . <(grep -E '^(GITLEAKS|ACTIONLINT)_VERSION=' scripts/setup.sh)
           mkdir -p "$RUNNER_TEMP/bin"
           fetch() {
