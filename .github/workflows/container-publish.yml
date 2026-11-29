@@ -1,79 +1,147 @@
 name: Container publish
+# Builds one image on a native runner per architecture (native images cannot be
+# cross-compiled), checks each, and joins them into one signed multi-arch image.
 on:
   workflow_call:
     inputs:
       image:
-        description: Image name below ghcr.io/<owner>/
+        description: Image name below ghcr.io/<owner>/, e.g. micronaut/hello-service
         type: string
         required: true
-      context:
+      variant:
+        description: Tag suffix, e.g. jvm or native
         type: string
-        default: .
+        required: true
       dockerfile:
+        description: Path from the workspace; the caller is in repo/, shared files in .github/
         type: string
-        default: Dockerfile
-      platforms:
+        required: true
+      build-args:
         type: string
-        default: linux/amd64,linux/arm64
+        default: ""
+      smoke-path:
+        description: HTTP path on port 8080 that must answer before the image is pushed
+        type: string
+        default: ""
 permissions:
   contents: read
   packages: write
   id-token: write
   attestations: write
 jobs:
-  publish:
-    runs-on: ubuntu-24.04
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: amd64, runner: ubuntu-24.04}
+          - {arch: arm64, runner: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.runner }}
     env:
       IMAGE: ghcr.io/${{ github.repository_owner }}/${{ inputs.image }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          path: repo
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: cnewbywa/.github
+          path: .github
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - name: Build for scanning
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: ${{ inputs.context }}
-          file: ${{ inputs.dockerfile }}
-          load: true
-          tags: scan:local
-      - name: Block critical vulnerabilities
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: scan:local
-          severity: CRITICAL
-          exit-code: "1"
-          ignore-unfixed: true
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      - id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: ${{ env.IMAGE }}
-          tags: |
-            type=sha,format=long
-            type=semver,pattern={{version}}
-      - id: push
+      - name: Build for checking
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: ${{ inputs.context }}
+          context: repo
           file: ${{ inputs.dockerfile }}
-          platforms: ${{ inputs.platforms }}
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          build-args: ${{ inputs.build-args }}
+          load: true
+          tags: check:local
+      - name: Block critical vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: check:local
+          severity: CRITICAL
+          exit-code: "1"
+          ignore-unfixed: true
+      - name: Smoke test
+        if: inputs.smoke-path != ''
+        run: |
+          docker run -d --name smoke -p 127.0.0.1:8080:8080 check:local
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors -m 3 "http://127.0.0.1:8080$SMOKE_PATH" \
+            || { docker logs smoke; exit 1; }
+        env:
+          SMOKE_PATH: ${{ inputs.smoke-path }}
+      - id: push
+        name: Push by digest
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: repo
+          file: ${{ inputs.dockerfile }}
+          build-args: ${{ inputs.build-args }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           sbom: true
           provenance: mode=max
+      - name: Record the digest
+        run: |
+          mkdir -p "$RUNNER_TEMP/digests"
+          touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
+          echo "KEY=$(echo "$NAME" | tr / -)" >> "$GITHUB_ENV"
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          NAME: ${{ inputs.image }}-${{ inputs.variant }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digest-${{ env.KEY }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digests/*
+          retention-days: 1
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/${{ inputs.image }}
+      VARIANT: ${{ inputs.variant }}
+    steps:
+      - name: Artifact name
+        run: echo "KEY=$(echo "$NAME" | tr / -)" >> "$GITHUB_ENV"
+        env:
+          NAME: ${{ inputs.image }}-${{ inputs.variant }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digest-${{ env.KEY }}-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/digests
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: manifest
+        name: Create the multi-arch image
+        working-directory: ${{ runner.temp }}/digests
+        run: |
+          sources=()
+          for digest in *; do sources+=("$IMAGE@sha256:$digest"); done
+          docker buildx imagetools create -t "$IMAGE:$GITHUB_SHA-$VARIANT" -t "$IMAGE:latest-$VARIANT" "${sources[@]}"
+          digest=$(docker buildx imagetools inspect "$IMAGE:$GITHUB_SHA-$VARIANT" --format '{{json .Manifest}}' | jq -r .digest)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Sign
         run: cosign sign --yes "$IMAGE@$DIGEST"
         env:
-          DIGEST: ${{ steps.push.outputs.digest }}
+          DIGEST: ${{ steps.manifest.outputs.digest }}
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ${{ env.IMAGE }}
-          subject-digest: ${{ steps.push.outputs.digest }}
+          subject-digest: ${{ steps.manifest.outputs.digest }}
           push-to-registry: true

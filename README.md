@@ -24,7 +24,7 @@ Plans: [platform-plans](https://github.com/cnewbywa/platform-plans/blob/main/doc
 
 ## Use from another repository
 
-- `Taskfile.yml`: include `../.github/taskfiles/common.yml` (and `maven.yml`) with `flatten: true`.
+- `Taskfile.yml`: include `../.github/taskfiles/common.yml` (plus `maven.yml` and `stack.yml` as needed) with `flatten: true`.
 - `lefthook.yml`: `extends: [../.github/lefthook/common.yml]`.
 - Workflows: `uses: cnewbywa/.github/.github/workflows/<name>.yml@main`.
 

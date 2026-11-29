@@ -1,0 +1,31 @@
+name: Maven publish
+# Deploys libraries to this repository's GitHub Packages Maven registry.
+on:
+  workflow_call:
+    inputs:
+      modules:
+        description: Comma-separated module paths to publish
+        type: string
+        required: true
+permissions:
+  contents: read
+  packages: write
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: liberica
+          java-version: "25"
+          cache: maven
+          server-id: github
+          server-username: GITHUB_ACTOR
+          server-password: GITHUB_TOKEN
+      - run: ./mvnw -B -ntp -pl "$MODULES" deploy
+        env:
+          MODULES: ${{ inputs.modules }}
+          GITHUB_TOKEN: ${{ github.token }}
