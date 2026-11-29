@@ -9,9 +9,20 @@ NAME=default-branch
 REPOS=(.github micronaut-platform spring-platform frontend media-workers
   contracts system-tests deploy infra-aws ai-skills)
 
-# Required status check names per repository, one per line. A repository is
-# listed once its checks have run on GitHub and their names are known.
-declare -A CHECKS=()
+# Required status check names per repository, one per line. Keep in step with the
+# job names in each repository's CI workflow; a repository without any is skipped.
+declare -A CHECKS=(
+  [.github]=$'lint\ncodeql / analyze (actions)\ndependency-review / review'
+  [micronaut-platform]=$'repo / checks\ntest / test\ncodeql / analyze (java-kotlin)\ncodeql / analyze (actions)\ndependency-review / review'
+  [contracts]=$'repo / checks\ntest / test\nsonar / analyze\ncodeql / analyze (javascript-typescript)\ncodeql / analyze (actions)\ndependency-review / review'
+  [system-tests]=$'repo / checks\ne2e\nsonar / analyze\ncodeql / analyze (javascript-typescript)\ncodeql / analyze (actions)\ndependency-review / review'
+  [ai-skills]=$'repo / checks\nskills\nsonar / analyze\ncodeql / analyze (python)\ncodeql / analyze (actions)\ndependency-review / review'
+  [deploy]=$'repo / checks\nvalidate\ncodeql / analyze (actions)'
+  [frontend]=$'repo / checks\ncodeql / analyze (actions)\ndependency-review / review'
+  [media-workers]=$'repo / checks\ncodeql / analyze (actions)\ndependency-review / review'
+  [spring-platform]=$'repo / checks\ncodeql / analyze (actions)\ndependency-review / review'
+  [infra-aws]=$'repo / checks\ncodeql / analyze (actions)\ndependency-review / review'
+)
 
 command -v jq >/dev/null || { echo "jq is required: sudo apt install jq" >&2; exit 1; }
 
@@ -65,7 +76,9 @@ for repo in "${REPOS[@]}"; do
   fi
   # Squash only: GitHub does not sign rebase merges, and merge commits break linear history.
   gh api -X PATCH "repos/$OWNER/$repo" -F allow_squash_merge=true -F allow_merge_commit=false \
-    -F allow_rebase_merge=false -F delete_branch_on_merge=true --silent
+    -F allow_rebase_merge=false -F delete_branch_on_merge=true --silent \
+    -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=PR_BODY \
+    -F allow_auto_merge=true # for Renovate's patch updates; required checks still apply
   id=$(gh api "repos/$OWNER/$repo/rulesets" --jq ".[] | select(.name == \"$NAME\") | .id")
   if [[ -n $id ]]; then
     ruleset "$checks" | gh api -X PUT "repos/$OWNER/$repo/rulesets/$id" --input - --silent
