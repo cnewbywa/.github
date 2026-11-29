@@ -50,13 +50,33 @@ download() {
   echo "$expected  $out" | sha256sum --check --quiet
 }
 
+# Stops before anything is changed on a release the project does not support.
+require_ubuntu() {
+  local ID="" VERSION_ID=""
+  # shellcheck source=/dev/null
+  . /etc/os-release
+  if [[ $ID != ubuntu ]] || ! dpkg --compare-versions "$VERSION_ID" ge 22.04; then
+    printf 'This setup needs Ubuntu 22.04 or later; found %s %s.\n' "$ID" "$VERSION_ID" >&2
+    exit 1
+  fi
+  UBUNTU_VERSION=$VERSION_ID
+}
+
+# Installed physical memory of the Windows machine, in whole GB. Empty if unknown.
+windows_ram_gb() {
+  local bytes
+  have powershell.exe || return 0
+  bytes=$(cd /mnt/c && powershell.exe -NoProfile -Command \
+    '(Get-CimInstance Win32_PhysicalMemory | Measure-Object Capacity -Sum).Sum' 2>/dev/null |
+    tr -d ' \r') || return 0
+  [[ $bytes =~ ^[1-9][0-9]*$ ]] || return 0
+  echo $((bytes / 1073741824))
+}
+
 check_wsl() {
   section "WSL2 and Ubuntu"
   grep -qi microsoft /proc/version && ok "running on WSL2" || todo "run this inside WSL2"
-  # shellcheck source=/dev/null
-  . /etc/os-release
-  [[ $VERSION_ID == 26.04 ]] && ok "Ubuntu $VERSION_ID" ||
-    printf '  warn  Ubuntu %s; the DevOps plan expects 26.04\n' "$VERSION_ID"
+  ok "Ubuntu $UBUNTU_VERSION"
 
   grep -Eq '^\s*systemd\s*=\s*true' /etc/wsl.conf 2>/dev/null && ok "systemd enabled" ||
     todo "add to /etc/wsl.conf: [boot] systemd=true"
@@ -77,10 +97,26 @@ check_wsl() {
     return
   fi
   config="$(wslpath "$profile")/.wslconfig"
-  for key in memory=24GB swap=8GB networkingMode=mirrored autoMemoryReclaim=gradual; do
-    [[ -f $config ]] && tr -d ' \r' <"$config" | grep -qix "$key" && ok ".wslconfig $key" ||
-      todo "set $key in $profile\\.wslconfig (see the DevOps plan), then: wsl --shutdown"
+  local ram settings=(swap=8GB networkingMode=mirrored autoMemoryReclaim=gradual) wrong=0
+  ram=$(windows_ram_gb)
+  if [[ -n $ram ]]; then
+    # 75% of the machine's RAM, rounded down to a whole GB.
+    settings=("memory=$((ram * 3 / 4))GB" "${settings[@]}")
+  else
+    todo "could not read the machine's RAM; set memory in .wslconfig to 75% of it"
+  fi
+  for key in "${settings[@]}"; do
+    if [[ -f $config ]] && tr -d ' \r' <"$config" | grep -qix "$key"; then
+      ok ".wslconfig $key"
+    else
+      todo "set $key in $profile\\.wslconfig, then: wsl --shutdown"
+      wrong=1
+    fi
   done
+  if ((wrong)) && [[ -n $ram ]]; then
+    printf '\n  %s\\.wslconfig should contain (this machine has %s GB):\n\n' "$profile" "$ram"
+    printf '    %s\n' '[wsl2]' "${settings[@]:0:3}" '' '[experimental]' "${settings[3]}"
+  fi
 }
 
 check_toolchain() {
@@ -190,6 +226,11 @@ check_github() {
     return 1
   fi
   ok "gh signed in"
+  # Ubuntu 22.04 ships a gh that cannot register signing keys.
+  if ! gh ssh-key add --help 2>/dev/null | grep -q -- '--type'; then
+    todo "upgrade the GitHub CLI from its apt repository: https://github.com/cli/cli/blob/trunk/docs/install_linux.md"
+    return 1
+  fi
   [[ -f $SSH_KEY.pub ]] || { todo "create an SSH key: ssh-keygen -t ed25519, then gh ssh-key add"; return 1; }
   local reply
   reply=$(ssh -T -o BatchMode=yes git@github.com 2>&1 || true)
@@ -260,6 +301,7 @@ clone_repos() {
   ((${#missing[@]} == 0)) || printf '  skip  not on GitHub yet: %s\n' "${missing[*]}"
 }
 
+require_ubuntu
 check_wsl
 check_toolchain
 install_tools
