@@ -1,0 +1,26 @@
+name: Repository checks
+# Checks every repository needs, whatever it contains: secrets and workflow lint.
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: repo
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: cnewbywa/.github
+          path: .github
+          persist-credentials: false
+      - name: Install the pinned linters
+        run: .github/scripts/ci-install-linters.sh
+      - run: actionlint
+        working-directory: repo
+      - run: gitleaks git --redact --no-banner
+        working-directory: repo

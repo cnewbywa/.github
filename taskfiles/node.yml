@@ -1,0 +1,14 @@
+# Tasks for pnpm projects.
+version: "3"
+
+tasks:
+  install:
+    desc: Install the locked dependencies
+    cmds:
+      - pnpm install --frozen-lockfile
+
+  test:
+    desc: Run the project's checks and tests
+    cmds:
+      - task: install
+      - pnpm test

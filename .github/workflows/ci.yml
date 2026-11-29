@@ -14,21 +14,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Install the pinned linters
-        run: |
-          # shellcheck source=/dev/null
-          . <(grep -E '^(GITLEAKS|ACTIONLINT)_VERSION=' scripts/setup.sh)
-          mkdir -p "$RUNNER_TEMP/bin"
-          fetch() {
-            curl -fsSLO "$1/$2"
-            curl -fsSL "$1/$3" | grep " $2\$" | sha256sum --check
-            tar -xzf "$2" -C "$RUNNER_TEMP/bin" "$4"
-            rm "$2"
-          }
-          fetch "https://github.com/gitleaks/gitleaks/releases/download/$GITLEAKS_VERSION" \
-            "gitleaks_${GITLEAKS_VERSION#v}_linux_x64.tar.gz" "gitleaks_${GITLEAKS_VERSION#v}_checksums.txt" gitleaks
-          fetch "https://github.com/rhysd/actionlint/releases/download/$ACTIONLINT_VERSION" \
-            "actionlint_${ACTIONLINT_VERSION#v}_linux_amd64.tar.gz" "actionlint_${ACTIONLINT_VERSION#v}_checksums.txt" actionlint
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+        run: scripts/ci-install-linters.sh
       - run: actionlint
       - run: shellcheck --severity=warning scripts/*.sh
       - run: gitleaks git --redact --no-banner
