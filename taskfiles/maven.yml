@@ -10,4 +10,5 @@ tasks:
   native:
     desc: Build the native image and run native tests
     cmds:
-      - ./mvnw -B -ntp -Pnative verify
+      # clean: native-image fails on a target/ left by an earlier build
+      - ./mvnw -B -ntp -Pnative clean verify
