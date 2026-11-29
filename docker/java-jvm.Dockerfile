@@ -11,7 +11,7 @@ RUN ./mvnw -B -ntp -pl "services/${SERVICE}" -am package -DskipTests -Dspotless.
  && cp "services/${SERVICE}/target/${SERVICE}"-*.jar /app/app.jar \
  && cp -r "services/${SERVICE}/target/lib" /app/lib
 
-FROM gcr.io/distroless/java25-debian13:nonroot
+FROM gcr.io/distroless/java25-debian13:nonroot@sha256:4618e7a1a1f5177222985347e1ffd503076f6be5837b89c8fd02800bd8551bde
 COPY --from=build /app /app
 LABEL org.opencontainers.image.licenses="Apache-2.0"
 EXPOSE 8080
