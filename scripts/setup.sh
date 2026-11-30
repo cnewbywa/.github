@@ -176,7 +176,7 @@ install_tools() {
   install_nik
 
   if have pnpm; then ok "pnpm"
-  elif have npm; then npm install --global --silent "pnpm@$PNPM_VERSION"; did "pnpm $PNPM_VERSION"
+  elif have npm; then npm install --global --silent --ignore-scripts "pnpm@$PNPM_VERSION"; did "pnpm $PNPM_VERSION"
   else todo "install pnpm (needs npm)"; fi
 
   local base
@@ -231,7 +231,7 @@ install_tools() {
   fi
 
   if have claude; then ok "Claude Code"; else
-    curl -fsSL https://claude.ai/install.sh | bash
+    curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL https://claude.ai/install.sh | bash
     did "Claude Code"
   fi
 
