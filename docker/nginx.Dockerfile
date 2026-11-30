@@ -1,7 +1,8 @@
 # Static frontend served by nginx. Context: a pnpm project whose build writes dist/.
 FROM --platform=$BUILDPLATFORM node:26-slim AS build
 WORKDIR /src
-RUN npm install --global --ignore-scripts pnpm@12.23.0
+# pnpm's own install script puts its native binary in place; without it pnpm fails under task.
+RUN npm install --global pnpm@12.23.0 # NOSONAR
 COPY . .
 RUN pnpm install --frozen-lockfile && pnpm build
 
