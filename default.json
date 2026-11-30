@@ -71,6 +71,16 @@
   ],
   "packageRules": [
     {
+      "description": "Our own modules are built from source and are not on Maven Central",
+      "matchDatasources": [
+        "maven"
+      ],
+      "matchPackageNames": [
+        "io.github.cnewbywa.platform:**"
+      ],
+      "enabled": false
+    },
+    {
       "description": "One weekly pull request for minor and patch updates",
       "matchUpdateTypes": [
         "minor",
