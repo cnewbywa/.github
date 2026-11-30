@@ -41,6 +41,15 @@ jobs:
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         with:
           repo-token: ${{ github.token }}
+      - name: Cache the Maven distribution
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/wrapper/dists
+          key: maven-wrapper-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('repo/**/maven-wrapper.properties') }}
+      # Maven Central downloads fail now and then; one failure should not fail the job.
+      - name: Fetch Maven
+        run: for i in 1 2 3 4 5; do ./mvnw -B -ntp -q --version && exit 0; sleep $((i * 10)); done; exit 1
+        working-directory: repo
       - run: task test
         working-directory: repo
         env:

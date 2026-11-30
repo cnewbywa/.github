@@ -16,4 +16,12 @@ jobs:
           distribution: liberica
           java-version: "25"
           cache: maven
+      - name: Cache the Maven distribution
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/wrapper/dists
+          key: maven-wrapper-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/maven-wrapper.properties') }}
+      # Maven Central downloads fail now and then; one failure should not fail the job.
+      - name: Fetch Maven
+        run: for i in 1 2 3 4 5; do ./mvnw -B -ntp -q --version && exit 0; sleep $((i * 10)); done; exit 1
       - uses: advanced-security/maven-dependency-submission-action@a64327a7329c9939cf675e458452febe1894a70c # v6.0.1

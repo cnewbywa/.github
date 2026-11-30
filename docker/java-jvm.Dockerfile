@@ -6,6 +6,8 @@ ARG SERVICE
 RUN apt-get update && apt-get install -y --no-install-recommends unzip && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY . .
+# Maven Central downloads fail now and then: fetch the wrapper's Maven with retries first.
+RUN for i in 1 2 3 4 5; do ./mvnw -B -ntp -q --version && exit 0; sleep $((i * 10)); done; exit 1
 RUN ./mvnw -B -ntp -pl "services/${SERVICE}" -am package -DskipTests -Dspotless.check.skip=true \
  && mkdir /app \
  && cp "services/${SERVICE}/target/${SERVICE}"-*.jar /app/app.jar \
