@@ -26,6 +26,8 @@ RUN case "$TARGETARCH" in \
 ENV JAVA_HOME=/opt/nik GRAALVM_HOME=/opt/nik PATH=/opt/nik/bin:$PATH
 WORKDIR /src
 COPY . .
+# Maven Central downloads fail now and then: fetch the wrapper's Maven with retries first.
+RUN for i in 1 2 3 4 5; do ./mvnw -B -ntp -q --version && exit 0; sleep $((i * 10)); done; exit 1
 RUN ./mvnw -B -ntp -Pnative -pl "services/${SERVICE}" -am package -DskipTests -Dspotless.check.skip=true \
  && cp "services/${SERVICE}/target/${SERVICE}" /app
 
