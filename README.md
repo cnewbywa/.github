@@ -30,6 +30,12 @@ Plans: [platform-plans](https://github.com/cnewbywa/platform-plans/blob/main/doc
 
 Keep this clone next to the others, in a folder named `.github`.
 
+## Container images
+
+`docker/` holds the shared templates. Runtime bases are pinned by digest and must be ones Trivy can
+scan. Native images are compiled on Debian 13 and run on distroless `cc`. Every image has a health
+check; as distroless has no tools, a service handles `--healthcheck` itself.
+
 ## Licence
 
 [Apache License 2.0](LICENSE)

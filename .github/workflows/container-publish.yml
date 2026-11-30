@@ -70,12 +70,20 @@ jobs:
           severity: CRITICAL
           exit-code: "1"
           ignore-unfixed: true
+      # A scanner that does not know the base image reports nothing and succeeds.
+      - name: Scan again for the operating system
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: check:local
+          scanners: vuln
+          format: json
+          output: scan.json
+      - name: Fail if the base image was not recognised
+        run: jq -e '.Metadata.OS.Family' scan.json
       - name: Smoke test
         if: inputs.smoke-path != ''
         run: |
-          docker run -d --name smoke -p 127.0.0.1:8080:8080 check:local
-          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors -m 3 "http://127.0.0.1:8080$SMOKE_PATH" \
-            || { docker logs smoke; exit 1; }
+          "$GITHUB_WORKSPACE/.github/scripts/smoke-image.sh" check:local "$SMOKE_PATH"
         env:
           SMOKE_PATH: ${{ inputs.smoke-path }}
       - id: push

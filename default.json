@@ -8,14 +8,23 @@
     "helpers:pinGitHubActionDigests"
   ],
   "timezone": "Europe/Helsinki",
-  "schedule": ["before 6am on monday"],
+  "schedule": [
+    "before 6am on monday"
+  ],
   "platformCommit": "enabled",
-  "vulnerabilityAlerts": { "schedule": ["at any time"] },
+  "vulnerabilityAlerts": {
+    "schedule": [
+      "at any time"
+    ]
+  },
   "customManagers": [
     {
       "customType": "regex",
       "description": "Versions marked with a renovate comment in scripts and Taskfiles",
-      "managerFilePatterns": ["/\\.sh$/", "/(^|/)Taskfile\\.yml$/"],
+      "managerFilePatterns": [
+        "/\\.sh$/",
+        "/(^|/)Taskfile\\.yml$/"
+      ],
       "matchStrings": [
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+[A-Z0-9_]+(=|: )(?<currentValue>\\S+)"
       ]
@@ -23,40 +32,94 @@
     {
       "customType": "regex",
       "description": "pnpm installed globally in workflows and Dockerfiles",
-      "managerFilePatterns": ["/\\.ya?ml$/", "/\\.Dockerfile$/"],
-      "matchStrings": ["npm install --global pnpm@(?<currentValue>[0-9.]+)"],
+      "managerFilePatterns": [
+        "/\\.ya?ml$/",
+        "/\\.Dockerfile$/"
+      ],
+      "matchStrings": [
+        "npm install --global pnpm@(?<currentValue>[0-9.]+)"
+      ],
       "depNameTemplate": "pnpm",
       "datasourceTemplate": "npm"
+    },
+    {
+      "datasourceTemplate": "github-release-attachments",
+      "depNameTemplate": "bell-sw/LibericaNIK",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/java-native\\.Dockerfile$/"
+      ],
+      "description": "Liberica NIK release and the amd64 checksum used by native builds",
+      "matchStrings": [
+        "ARG NIK_RELEASE=(?<currentValue>\\S+)\\n# renovate: nik-sha256 amd64\\nARG NIK_SHA256_AMD64=(?<currentDigest>[a-f0-9]{64})"
+      ],
+      "versioningTemplate": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(\\.(?<build>\\d+))?\\+"
+    },
+    {
+      "datasourceTemplate": "github-release-attachments",
+      "depNameTemplate": "bell-sw/LibericaNIK",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/java-native\\.Dockerfile$/"
+      ],
+      "description": "The arm64 checksum of the same Liberica NIK release",
+      "matchStrings": [
+        "ARG NIK_RELEASE=(?<currentValue>\\S+)[\\s\\S]*?ARG NIK_SHA256_ARM64=(?<currentDigest>[a-f0-9]{64})"
+      ],
+      "versioningTemplate": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(\\.(?<build>\\d+))?\\+"
     }
   ],
   "packageRules": [
     {
       "description": "One weekly pull request for minor and patch updates",
-      "matchUpdateTypes": ["minor", "digest", "pinDigest"],
+      "matchUpdateTypes": [
+        "minor",
+        "digest",
+        "pinDigest"
+      ],
       "groupName": "weekly minor updates"
     },
     {
       "description": "Patch updates merge themselves once every required check passes",
-      "matchUpdateTypes": ["patch"],
+      "matchUpdateTypes": [
+        "patch"
+      ],
       "groupName": "weekly patch updates",
       "automerge": true,
       "platformAutomerge": true
     },
     {
       "description": "Micronaut platform and core move together",
-      "matchPackageNames": ["io.micronaut.platform:*", "io.micronaut:*"],
+      "matchPackageNames": [
+        "io.micronaut.platform:*",
+        "io.micronaut:*"
+      ],
       "groupName": "micronaut"
     },
     {
       "description": "1.37.0 fails on package-info.java under Spotless",
-      "matchPackageNames": ["com.google.googlejavaformat:google-java-format"],
+      "matchPackageNames": [
+        "com.google.googlejavaformat:google-java-format"
+      ],
       "allowedVersions": "<1.37.0"
     },
     {
       "description": "Node and Java stay on their LTS lines",
-      "matchPackageNames": ["node", "bellsoft/liberica-openjdk-debian"],
-      "matchUpdateTypes": ["major"],
+      "matchPackageNames": [
+        "node",
+        "bellsoft/liberica-openjdk-debian"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
       "enabled": false
+    },
+    {
+      "description": "Native builds stay on the Java 25 LTS line",
+      "matchPackageNames": [
+        "bell-sw/LibericaNIK"
+      ],
+      "allowedVersions": "/^25\\./"
     }
   ]
 }
