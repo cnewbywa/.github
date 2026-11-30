@@ -176,7 +176,8 @@ install_tools() {
   install_nik
 
   if have pnpm; then ok "pnpm"
-  elif have npm; then npm install --global --silent --ignore-scripts "pnpm@$PNPM_VERSION"; did "pnpm $PNPM_VERSION"
+  # pnpm's own install script puts its native binary in place; without it pnpm fails under task.
+  elif have npm; then npm install --global --silent "pnpm@$PNPM_VERSION"; did "pnpm $PNPM_VERSION" # NOSONAR
   else todo "install pnpm (needs npm)"; fi
 
   local base
