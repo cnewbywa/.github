@@ -143,9 +143,36 @@ install_nik() {
   fi
 }
 
+# gcc and the zlib headers are for native images; unzip is for the Maven wrapper.
+install_apt_packages() {
+  local missing=() package
+  for package in build-essential zlib1g-dev jq shellcheck unzip curl; do
+    dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q 'ok installed' ||
+      missing+=("$package")
+  done
+  if ((${#missing[@]} == 0)); then
+    ok "apt packages"
+    return
+  fi
+
+  local sudo=(sudo)
+  ((EUID == 0)) && sudo=()
+  # Ask for a password only when someone is there to type it.
+  if ((EUID == 0)) || sudo -n true 2>/dev/null || [[ -t 0 && -t 1 ]]; then
+    if "${sudo[@]}" apt-get update -qq &&
+      "${sudo[@]}" apt-get install -y -qq "${missing[@]}" >/dev/null; then
+      did "apt packages: ${missing[*]}"
+      return
+    fi
+  fi
+  todo "sudo apt install ${missing[*]}"
+}
+
 install_tools() {
   section "Tools"
   mkdir -p "$BIN_DIR"
+  # First: the downloads below need curl.
+  install_apt_packages
   install_nik
 
   if have pnpm; then ok "pnpm"
@@ -202,14 +229,6 @@ install_tools() {
     install -m 755 "$TMP/actionlint" "$BIN_DIR/actionlint"
     did "actionlint $ACTIONLINT_VERSION"
   fi
-
-  have gcc && [[ -f /usr/include/zlib.h ]] && ok "C toolchain for native images" ||
-    todo "sudo apt install build-essential zlib1g-dev"
-
-  local apt_tool
-  for apt_tool in shellcheck jq; do
-    have "$apt_tool" && ok "$apt_tool" || todo "sudo apt install $apt_tool"
-  done
 
   if have claude; then ok "Claude Code"; else
     curl -fsSL https://claude.ai/install.sh | bash
