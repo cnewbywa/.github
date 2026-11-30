@@ -20,7 +20,7 @@ RUN case "$TARGETARCH" in \
       *) echo "unsupported architecture: $TARGETARCH" >&2; exit 1 ;; \
     esac \
  && file="bellsoft-liberica-vm-openjdk${NIK_RELEASE#*-}-${NIK_RELEASE%-*}-linux-${arch}.tar.gz" \
- && curl -fsSL -o /tmp/nik.tar.gz "https://github.com/bell-sw/LibericaNIK/releases/download/${NIK_RELEASE}/${file}" \
+ && curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL -o /tmp/nik.tar.gz "https://github.com/bell-sw/LibericaNIK/releases/download/${NIK_RELEASE}/${file}" \
  && echo "$sha  /tmp/nik.tar.gz" | sha256sum --check --quiet \
  && mkdir /opt/nik && tar -xzf /tmp/nik.tar.gz -C /opt/nik --strip-components=1 && rm /tmp/nik.tar.gz
 ENV JAVA_HOME=/opt/nik GRAALVM_HOME=/opt/nik PATH=/opt/nik/bin:$PATH

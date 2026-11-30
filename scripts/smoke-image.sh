@@ -12,8 +12,9 @@ id=$(docker run -d -p 127.0.0.1::8080 "$image")
 trap 'docker stop "$id" >/dev/null' EXIT
 
 fail() { echo "$image: $1" >&2; docker logs "$id" >&2; exit 1; }
+# Plain HTTP on purpose: a throwaway container, reached over the loopback interface only.
 curl -fsS --retry 30 --retry-delay 1 --retry-all-errors -m 3 -o /dev/null \
-  "http://$(docker port "$id" 8080)$path" || fail "no answer from $path"
+  "http://$(docker port "$id" 8080)$path" || fail "no answer from $path" # NOSONAR
 
 for _ in $(seq 1 60); do
   health=$(docker inspect "$id" --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}')
