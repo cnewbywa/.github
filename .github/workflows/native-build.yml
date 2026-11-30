@@ -39,3 +39,29 @@ jobs:
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ github.token }}
+  # Builds the runtime image from the shared template and starts it, as publishing does.
+  image:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: repo
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: cnewbywa/.github
+          path: .github
+          persist-credentials: false
+      - name: Build and smoke-test every service image
+        run: |
+          for dir in services/*/; do
+            service=$(basename "$dir")
+            docker build -f "$GITHUB_WORKSPACE/.github/docker/java-native.Dockerfile" \
+              --build-arg "SERVICE=$service" -t "$service:check" .
+            "$GITHUB_WORKSPACE/.github/scripts/smoke-image.sh" "$service:check" /health
+          done
+        working-directory: repo
