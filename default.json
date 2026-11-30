@@ -37,7 +37,7 @@
         "/\\.Dockerfile$/"
       ],
       "matchStrings": [
-        "npm install --global pnpm@(?<currentValue>[0-9.]+)"
+        "npm install --global (?:--ignore-scripts )?pnpm@(?<currentValue>[0-9.]+)"
       ],
       "depNameTemplate": "pnpm",
       "datasourceTemplate": "npm"

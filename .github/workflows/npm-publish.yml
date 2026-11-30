@@ -21,7 +21,7 @@ jobs:
           node-version: "26"
           registry-url: https://npm.pkg.github.com
           scope: "@${{ github.repository_owner }}"
-      - run: npm install --global pnpm@12.23.0
+      - run: npm install --global --ignore-scripts pnpm@12.23.0
       - run: pnpm install --frozen-lockfile
         env:
           NODE_AUTH_TOKEN: ${{ github.token }}
