@@ -18,6 +18,10 @@ jobs:
       - run: actionlint
       - run: shellcheck --severity=warning scripts/*.sh
       - run: gitleaks git --redact --no-banner
+  sonar:
+    uses: ./.github/workflows/sonar.yml
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
   codeql:
     permissions:
       contents: read
