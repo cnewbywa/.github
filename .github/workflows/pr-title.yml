@@ -1,0 +1,20 @@
+name: Pull request title
+# The title becomes the squash commit message, which release automation reads.
+on:
+  workflow_call:
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require a Conventional Commits title
+        env:
+          # Passed as data: a title must never be expanded into the script.
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          types='build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test'
+          if [[ $TITLE =~ ^($types)(\([a-z0-9._-]+\))?!?:\ .+ ]]; then
+            exit 0
+          fi
+          echo "::error::The pull request title is not a Conventional Commit. Expected: type(scope): summary, with type one of ${types//|/, }"
+          exit 1

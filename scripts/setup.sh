@@ -125,7 +125,7 @@ check_toolchain() {
   have node && [[ $(node --version) == v26.* ]] && ok "Node 26" || todo "install Node 26 LTS"
   have go && go version | grep -q 'go1\.27' && ok "Go 1.27" || todo "install Go 1.27"
   docker info >/dev/null 2>&1 && ok "Docker engine" ||
-    todo "start Docker Desktop and enable WSL integration for this distro"
+    todo "start Docker: Docker Desktop (with WSL integration for this distro) or Docker Engine in WSL2"
 }
 
 install_nik() {

@@ -12,16 +12,16 @@ REPOS=(.github micronaut-platform spring-platform frontend media-workers
 # Required status check names per repository, one per line. Keep in step with the
 # job names in each repository's CI workflow; a repository without any is skipped.
 declare -A CHECKS=(
-  [.github]=$'lint\ncodeql / analyze (actions)\ndependency-review / review'
-  [micronaut-platform]=$'repo / checks\ntest / test\ncodeql / analyze (java-kotlin)\ncodeql / analyze (actions)\ndependency-review / review'
-  [contracts]=$'repo / checks\ntest / test\nsonar / analyze\ncodeql / analyze (javascript-typescript)\ncodeql / analyze (actions)\ndependency-review / review'
-  [system-tests]=$'repo / checks\ne2e\nsonar / analyze\ncodeql / analyze (javascript-typescript)\ncodeql / analyze (actions)\ndependency-review / review'
-  [ai-skills]=$'repo / checks\nskills\nsonar / analyze\ncodeql / analyze (python)\ncodeql / analyze (actions)\ndependency-review / review'
-  [deploy]=$'repo / checks\nvalidate\ncodeql / analyze (actions)'
-  [frontend]=$'repo / checks\ncodeql / analyze (actions)\ndependency-review / review'
-  [media-workers]=$'repo / checks\ncodeql / analyze (actions)\ndependency-review / review'
-  [spring-platform]=$'repo / checks\ncodeql / analyze (actions)\ndependency-review / review'
-  [infra-aws]=$'repo / checks\ncodeql / analyze (actions)\ndependency-review / review'
+  [.github]=$'lint\ncodeql / analyze (actions)\ndependency-review / review\nsonar / analyze\ntitle / check'
+  [micronaut-platform]=$'repo / checks\ntest / test\ncodeql / analyze (java-kotlin)\ncodeql / analyze (actions)\ndependency-review / review\ntitle / check'
+  [contracts]=$'repo / checks\ntest / test\nsonar / analyze\ncodeql / analyze (javascript-typescript)\ncodeql / analyze (actions)\ndependency-review / review\ntitle / check'
+  [system-tests]=$'repo / checks\ne2e\nsonar / analyze\ncodeql / analyze (javascript-typescript)\ncodeql / analyze (actions)\ndependency-review / review\ntitle / check'
+  [ai-skills]=$'repo / checks\nskills\nsonar / analyze\ncodeql / analyze (python)\ncodeql / analyze (actions)\ndependency-review / review\ntitle / check'
+  [deploy]=$'repo / checks\nvalidate\ncodeql / analyze (actions)\ntitle / check'
+  [frontend]=$'repo / checks\ncodeql / analyze (actions)\ndependency-review / review\ntitle / check'
+  [media-workers]=$'repo / checks\ncodeql / analyze (actions)\ndependency-review / review\ntitle / check'
+  [spring-platform]=$'repo / checks\ncodeql / analyze (actions)\ndependency-review / review\ntitle / check'
+  [infra-aws]=$'repo / checks\ncodeql / analyze (actions)\ndependency-review / review\ntitle / check'
 )
 
 command -v jq >/dev/null || { echo "jq is required: sudo apt install jq" >&2; exit 1; }
