@@ -8,7 +8,7 @@ tasks:
     desc: Check and prepare this machine (safe to run again)
     interactive: true
     cmds:
-      - '"{{.TASKFILE_DIR}}/../scripts/setup.sh"'
+      - '"{{.TASKFILE_DIR}}/../scripts/setup.sh" {{.CLI_ARGS}}'
 
   hooks:
     desc: Install this repository's Git hooks

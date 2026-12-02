@@ -2,6 +2,10 @@
 # Prepares a Linux machine for the project. Safe to run again.
 # First run (before Task exists): ./scripts/setup.sh   Afterwards: task setup
 #
+# Options: --with-claude installs Claude Code and checks its sign-in; so does
+# AI_TOOLS=claude in the gitignored .env next to this script's repository root.
+# AI tools are optional: nothing else needs them.
+#
 # It checks tools and their versions, not the distro. The reference setup is
 # Ubuntu on WSL 3.0; on other Linux machines the same tools are installed with
 # the package manager found (apt, dnf, yum, zypper or pacman), and the
@@ -26,6 +30,16 @@ NIK_SDKMAN_ID=25.0.5.1+1-nik
 
 # Minimum versions of tools that are not installed here.
 MIN_JAVA=25 MIN_NODE=26 MIN_GO=1.27 MIN_GIT=2.34
+
+usage() { echo "usage: setup.sh [--with-claude]"; }
+WITH_CLAUDE=0
+for arg in "$@"; do
+  case $arg in
+    --with-claude) WITH_CLAUDE=1 ;;
+    -h | --help) usage; exit 0 ;;
+    *) echo "unknown option: $arg" >&2; usage >&2; exit 2 ;;
+  esac
+done
 
 OWNER=${OWNER:-cnewbywa}
 REPOS=(.github micronaut-platform spring-platform frontend media-workers
@@ -336,11 +350,6 @@ install_tools() {
   ensure_tool gitleaks "$GITLEAKS_VERSION" version get_gitleaks
   ensure_tool actionlint "$ACTIONLINT_VERSION" -version get_actionlint
 
-  if have claude; then ok "Claude Code"; else
-    curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL https://claude.ai/install.sh | bash
-    did "Claude Code"
-  fi
-
   ((PATH_HAD_BIN)) || todo "add $BIN_DIR to PATH (many distros do this at the next login)"
 }
 
@@ -398,9 +407,40 @@ setup_signing() {
   fi
 }
 
-check_claude_login() {
-  section "Claude Code sign-in"
-  claude auth status >/dev/null 2>&1 && ok "signed in" || todo "run: claude  (and sign in)"
+# AI_TOOLS in the .env next to scripts/ (a per-machine setting, gitignored; not the
+# stack's runtime .env). Read as data, never executed.
+read_ai_tools_setting() {
+  local env_file value tool requested=()
+  env_file="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.env"
+  [[ -f $env_file ]] || return 0
+  value=$(sed -n -E 's/^[[:space:]]*AI_TOOLS[[:space:]]*=[[:space:]]*//p' "$env_file" | tail -n 1 | tr -d "\"'\r ")
+  IFS=',' read -ra requested <<<"$value"
+  for tool in "${requested[@]}"; do
+    case $tool in
+      claude) WITH_CLAUDE=1 ;;
+      "") ;;
+      *) todo "unknown AI tool '$tool' in $env_file (known: claude)" ;;
+    esac
+  done
+}
+
+ai_tools() {
+  section "AI tools (optional)"
+  read_ai_tools_setting
+  if ((!WITH_CLAUDE)); then
+    note "none requested: nothing else needs them (task setup -- --with-claude, or AI_TOOLS=claude in .env)"
+    return
+  fi
+  if have claude; then
+    ok "Claude Code"
+  elif curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL https://claude.ai/install.sh | bash; then
+    did "Claude Code"
+  else
+    todo "install Claude Code: https://claude.ai/install.sh"
+  fi
+  if have claude; then
+    claude auth status >/dev/null 2>&1 && ok "Claude Code signed in" || todo "run: claude  (and sign in)"
+  fi
 }
 
 clone_repos() {
@@ -434,7 +474,7 @@ if check_github; then
   setup_signing
   clone_repos
 fi
-check_claude_login
+ai_tools
 
 if ((${#TODO[@]})); then
   printf '\n%d thing(s) left to do:\n' "${#TODO[@]}"

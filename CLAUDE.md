@@ -1,8 +1,6 @@
-# .github
+@AGENTS.md
 
-Plans: https://github.com/cnewbywa/platform-plans (read-only mirror).
+## Claude Code
 
-## Skills and rules
-
-- Skill stack: core, review (from `ai-skills`).
-- Non-negotiable: Shared by every repository: a change here affects all of them. Actions are pinned to commit SHAs.
+- Skill stack: core, review (from `ai-skills`), enabled in `.claude/settings.json`.
+- `task review` reviews the current branch with the reviewer agents (needs Claude Code).
