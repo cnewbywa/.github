@@ -18,6 +18,10 @@ Plans: [platform-plans](https://github.com/cnewbywa/platform-plans/blob/main/doc
 
 ## Set up a machine
 
+The reference setup is Ubuntu on WSL 3.0, but the script checks tools and versions, not the
+distro. It installs system packages with `apt`, `dnf`, `yum`, `zypper` or `pacman`, whichever it
+finds, and skips the WSL-specific steps elsewhere. Alpine (musl) is not supported.
+
 ```bash
 ./scripts/setup.sh
 ```
