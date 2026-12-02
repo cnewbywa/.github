@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
-# Prepares an Ubuntu on WSL2 machine for the project. Safe to run again.
+# Prepares a Linux machine for the project. Safe to run again.
 # First run (before Task exists): ./scripts/setup.sh   Afterwards: task setup
+#
+# It checks tools and their versions, not the distro. The reference setup is
+# Ubuntu on WSL 3.0; on other Linux machines the same tools are installed with
+# the package manager found (apt, dnf, yum, zypper or pacman), and the
+# WSL-specific steps are skipped outside WSL.
 set -euo pipefail
 
 # renovate: datasource=github-releases depName=go-task/task
@@ -19,6 +24,9 @@ ACTIONLINT_VERSION=v1.7.12
 PNPM_VERSION=12.23.0
 NIK_SDKMAN_ID=25.0.5.1+1-nik
 
+# Minimum versions of tools that are not installed here.
+MIN_JAVA=25 MIN_NODE=26 MIN_GO=1.27 MIN_GIT=2.34
+
 OWNER=${OWNER:-cnewbywa}
 REPOS=(.github micronaut-platform spring-platform frontend media-workers
   contracts system-tests deploy infra-aws ai-skills)
@@ -29,9 +37,20 @@ SSH_KEY=${SSH_KEY:-$HOME/.ssh/id_ed25519}
 TODO=()
 ok() { printf '  ok    %s\n' "$*"; }
 did() { printf '  done  %s\n' "$*"; }
+note() { printf '  info  %s\n' "$*"; }
 todo() { printf '  TODO  %s\n' "$*"; TODO+=("$*"); }
 section() { printf '\n%s\n' "$*"; }
 have() { command -v "$1" >/dev/null 2>&1; }
+# SETUP_WSL=0 or 1 overrides the detection (containers on WSL share its kernel).
+is_wsl() {
+  case ${SETUP_WSL:-auto} in 0) return 1 ;; 1) return 0 ;; esac
+  grep -qi microsoft /proc/version 2>/dev/null
+}
+
+# first dotted version number in the output of a command
+first_version() { grep -oE '[0-9]+(\.[0-9]+)+' | head -n 1; }
+# version_ge <have> <want>: true when have >= want
+version_ge() { [[ -n $1 && $(printf '%s\n%s\n' "$2" "$1" | sort -V | head -n 1) == "$2" ]]; }
 
 case ":$PATH:" in
   *":$BIN_DIR:"*) PATH_HAD_BIN=1 ;;
@@ -40,6 +59,13 @@ esac
 
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
+
+# Names that release assets use for this machine's architecture.
+case $(uname -m) in
+  x86_64 | amd64) ARCH=amd64 ARCH_X=x86_64 ARCH_GL=x64 ;;
+  aarch64 | arm64) ARCH=arm64 ARCH_X=arm64 ARCH_GL=arm64 ;;
+  *) ARCH="" ARCH_X="" ARCH_GL="" ;;
+esac
 
 # download <url> <checksum-url> <name-in-checksum-file> <output>
 download() {
@@ -50,19 +76,23 @@ download() {
   echo "$expected  $out" | sha256sum --check --quiet
 }
 
-# Stops before anything is changed on a release the project does not support.
-require_ubuntu() {
-  local ID="" VERSION_ID=""
-  # shellcheck source=/dev/null
-  . /etc/os-release
-  if [[ $ID != ubuntu ]] || ! dpkg --compare-versions "$VERSION_ID" ge 22.04; then
-    printf 'This setup needs Ubuntu 22.04 or later; found %s %s.\n' "$ID" "$VERSION_ID" >&2
-    exit 1
+detect_system() {
+  section "System"
+  local pretty="Linux"
+  if [[ -r /etc/os-release ]]; then
+    # shellcheck source=/dev/null
+    pretty=$(. /etc/os-release && echo "${PRETTY_NAME:-Linux}")
   fi
-  UBUNTU_VERSION=$VERSION_ID
+  PKG=""
+  local manager
+  for manager in apt-get dnf yum zypper pacman; do
+    if have "$manager"; then PKG=$manager; break; fi
+  done
+  note "$pretty, $(uname -m), package manager: ${PKG:-none found}"
+  [[ -n $ARCH ]] || todo "unsupported CPU architecture $(uname -m): install Task, lefthook, kind, Tilt, gitleaks and actionlint yourself"
 }
 
-# Installed physical memory of the Windows machine, in whole GB. Empty if unknown.
+# Windows-side and WSL-specific settings. Skipped outside WSL.
 windows_ram_gb() {
   local bytes
   have powershell.exe || return 0
@@ -74,10 +104,12 @@ windows_ram_gb() {
 }
 
 check_wsl() {
-  section "WSL2 and Ubuntu"
-  grep -qi microsoft /proc/version && ok "running on WSL2" || todo "run this inside WSL2"
-  ok "Ubuntu $UBUNTU_VERSION"
-
+  if ! is_wsl; then
+    section "WSL"
+    note "not running on WSL: skipping .wslconfig and kernel settings"
+    return
+  fi
+  section "WSL"
   grep -Eq '^\s*systemd\s*=\s*true' /etc/wsl.conf 2>/dev/null && ok "systemd enabled" ||
     todo "add to /etc/wsl.conf: [boot] systemd=true"
 
@@ -120,12 +152,94 @@ check_wsl() {
 }
 
 check_toolchain() {
-  section "Preinstalled toolchain"
-  have java && java -version 2>&1 | grep -q 'version "25' && ok "Java 25" || todo "install Java 25"
-  have node && [[ $(node --version) == v26.* ]] && ok "Node 26" || todo "install Node 26 LTS"
-  have go && go version | grep -q 'go1\.27' && ok "Go 1.27" || todo "install Go 1.27"
-  docker info >/dev/null 2>&1 && ok "Docker engine" ||
+  section "Toolchain"
+  local v
+  v=$(java -version 2>&1 | first_version || true)
+  version_ge "${v%%.*}" "$MIN_JAVA" && ok "Java $v" || todo "install Java $MIN_JAVA or newer (found: ${v:-none})"
+  v=$(node --version 2>/dev/null | first_version || true)
+  version_ge "${v%%.*}" "$MIN_NODE" && ok "Node $v" || todo "install Node $MIN_NODE LTS or newer (found: ${v:-none})"
+  v=$(go version 2>/dev/null | first_version || true)
+  version_ge "$v" "$MIN_GO" && ok "Go $v" || todo "install Go $MIN_GO or newer (found: ${v:-none})"
+  v=$(git --version 2>/dev/null | first_version || true)
+  version_ge "$v" "$MIN_GIT" && ok "git $v" || todo "install git $MIN_GIT or newer for SSH commit signing (found: ${v:-none})"
+  if docker info >/dev/null 2>&1; then
+    ok "Docker engine"
+  elif is_wsl; then
     todo "start Docker: Docker Desktop (with WSL integration for this distro) or Docker Engine in WSL2"
+  else
+    todo "start the Docker engine"
+  fi
+}
+
+# Package names for what the native builds and the scripts need, per package manager.
+# $1 = package manager, $2 = need (gcc, zlib, jq, shellcheck, unzip or curl)
+package_for() {
+  case $1:$2 in
+    apt-get:gcc) echo build-essential ;;
+    apt-get:zlib) echo zlib1g-dev ;;
+    dnf:gcc | yum:gcc | zypper:gcc) echo gcc gcc-c++ make ;;
+    dnf:zlib | yum:zlib | zypper:zlib) echo zlib-devel ;;
+    dnf:shellcheck | yum:shellcheck | zypper:shellcheck) echo ShellCheck ;;
+    pacman:gcc) echo base-devel ;;
+    pacman:zlib) echo zlib ;;
+    *) echo "$2" ;;
+  esac
+}
+
+install_packages() {
+  local sudo=(sudo)
+  ((EUID == 0)) && sudo=()
+  # Ask for a password only when someone is there to type it.
+  if ! { ((EUID == 0)) || sudo -n true 2>/dev/null || [[ -t 0 && -t 1 ]]; }; then
+    return 1
+  fi
+  case $PKG in
+    apt-get) "${sudo[@]}" apt-get update -qq && "${sudo[@]}" apt-get install -y -qq "$@" >/dev/null ;;
+    dnf | yum) "${sudo[@]}" "$PKG" install -y -q "$@" >/dev/null ;;
+    zypper) "${sudo[@]}" zypper --non-interactive --quiet install "$@" >/dev/null ;;
+    pacman) "${sudo[@]}" pacman -S --needed --noconfirm "$@" >/dev/null ;;
+    *) return 1 ;;
+  esac
+}
+
+# gcc and the zlib headers are for native images; unzip is for the Maven wrapper.
+install_system_packages() {
+  local needs=() need
+  have gcc || needs+=(gcc)
+  [[ -f /usr/include/zlib.h ]] || needs+=(zlib)
+  for need in jq shellcheck unzip curl; do have "$need" || needs+=("$need"); done
+  if ((${#needs[@]} == 0)); then
+    ok "system packages (compiler, zlib headers, jq, shellcheck, unzip, curl)"
+    return
+  fi
+  if [[ -z $PKG ]]; then
+    todo "install with your package manager: ${needs[*]} (a C compiler and the zlib development headers for gcc and zlib)"
+    return
+  fi
+  local packages=() failed=()
+  for need in "${needs[@]}"; do
+    # shellcheck disable=SC2207
+    packages+=($(package_for "$PKG" "$need"))
+  done
+  if install_packages "${packages[@]}"; then
+    did "system packages: ${packages[*]}"
+    return
+  fi
+  # One missing package (ShellCheck needs EPEL on RHEL) must not block the rest.
+  local package
+  for package in "${packages[@]}"; do
+    install_packages "$package" 2>/dev/null || failed+=("$package")
+  done
+  if ((${#failed[@]} == 0)); then
+    did "system packages: ${packages[*]}"
+  else
+    local hint=""
+    case $PKG in
+      pacman) hint=" (if the package databases are out of date: sudo pacman -Syu first)" ;;
+      dnf | yum) hint=" (ShellCheck is in EPEL on RHEL-compatible systems: install epel-release first)" ;;
+    esac
+    todo "install with your package manager: ${failed[*]}$hint"
+  fi
 }
 
 install_nik() {
@@ -143,100 +257,91 @@ install_nik() {
   fi
 }
 
-# gcc and the zlib headers are for native images; unzip is for the Maven wrapper.
-install_apt_packages() {
-  local missing=() package
-  for package in build-essential zlib1g-dev jq shellcheck unzip curl; do
-    dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q 'ok installed' ||
-      missing+=("$package")
-  done
-  if ((${#missing[@]} == 0)); then
-    ok "apt packages"
-    return
-  fi
+# Downloaders for the tools installed into ~/.local/bin, each at its pinned version.
+get_task() {
+  local base=https://github.com/go-task/task/releases/download/$TASK_VERSION
+  download "$base/task_linux_$ARCH.tar.gz" "$base/task_checksums.txt" "task_linux_$ARCH.tar.gz" "$TMP/task.tgz"
+  tar -xzf "$TMP/task.tgz" -C "$TMP" task && install -m 755 "$TMP/task" "$BIN_DIR/task"
+}
+get_lefthook() {
+  local base=https://github.com/evilmartians/lefthook/releases/download/$LEFTHOOK_VERSION
+  local asset=lefthook_${LEFTHOOK_VERSION#v}_Linux_$ARCH_X
+  download "$base/$asset" "$base/lefthook_checksums.txt" "$asset" "$TMP/lefthook"
+  install -m 755 "$TMP/lefthook" "$BIN_DIR/lefthook"
+}
+get_kind() {
+  local base=https://github.com/kubernetes-sigs/kind/releases/download/$KIND_VERSION
+  download "$base/kind-linux-$ARCH" "$base/kind-linux-$ARCH.sha256sum" "kind-linux-$ARCH" "$TMP/kind"
+  install -m 755 "$TMP/kind" "$BIN_DIR/kind"
+}
+get_tilt() {
+  local base=https://github.com/tilt-dev/tilt/releases/download/$TILT_VERSION
+  local archive=tilt.${TILT_VERSION#v}.linux.$ARCH_X.tar.gz
+  download "$base/$archive" "$base/checksums.txt" "$archive" "$TMP/tilt.tgz"
+  tar -xzf "$TMP/tilt.tgz" -C "$TMP" tilt && install -m 755 "$TMP/tilt" "$BIN_DIR/tilt"
+}
+get_gitleaks() {
+  local base=https://github.com/gitleaks/gitleaks/releases/download/$GITLEAKS_VERSION
+  local archive=gitleaks_${GITLEAKS_VERSION#v}_linux_$ARCH_GL.tar.gz
+  download "$base/$archive" "$base/gitleaks_${GITLEAKS_VERSION#v}_checksums.txt" "$archive" "$TMP/gitleaks.tgz"
+  tar -xzf "$TMP/gitleaks.tgz" -C "$TMP" gitleaks && install -m 755 "$TMP/gitleaks" "$BIN_DIR/gitleaks"
+}
+get_actionlint() {
+  local base=https://github.com/rhysd/actionlint/releases/download/$ACTIONLINT_VERSION
+  local archive=actionlint_${ACTIONLINT_VERSION#v}_linux_$ARCH.tar.gz
+  download "$base/$archive" "$base/actionlint_${ACTIONLINT_VERSION#v}_checksums.txt" "$archive" "$TMP/actionlint.tgz"
+  tar -xzf "$TMP/actionlint.tgz" -C "$TMP" actionlint && install -m 755 "$TMP/actionlint" "$BIN_DIR/actionlint"
+}
+get_pnpm() { npm install --global --silent "pnpm@$PNPM_VERSION" > /dev/null; } # NOSONAR
 
-  local sudo=(sudo)
-  ((EUID == 0)) && sudo=()
-  # Ask for a password only when someone is there to type it.
-  if ((EUID == 0)) || sudo -n true 2>/dev/null || [[ -t 0 && -t 1 ]]; then
-    if "${sudo[@]}" apt-get update -qq &&
-      "${sudo[@]}" apt-get install -y -qq "${missing[@]}" >/dev/null; then
-      did "apt packages: ${missing[*]}"
+# ensure_tool <command> <pinned version> <flag that prints the version> <installer function>
+# Installs a missing tool, or replaces an older one in ~/.local/bin. An older one
+# elsewhere is reported, not touched.
+ensure_tool() {
+  local cmd=$1 want=${2#v} flag=$3 installer=$4 found path
+  if have "$cmd"; then
+    found=$("$cmd" "$flag" 2>&1 | first_version || true)
+    if version_ge "$found" "$want"; then
+      ok "$cmd $found"
+      return
+    fi
+    path=$(command -v "$cmd")
+    if [[ $path != "$BIN_DIR/$cmd" && $cmd != pnpm ]]; then
+      todo "upgrade $cmd to $want or newer (found $found at $path)"
       return
     fi
   fi
-  todo "sudo apt install ${missing[*]}"
+  if [[ -z $ARCH && $cmd != pnpm ]]; then
+    return
+  fi
+  if "$installer"; then did "$cmd $want"; else todo "install $cmd $want yourself"; fi
 }
 
 install_tools() {
   section "Tools"
   mkdir -p "$BIN_DIR"
   # First: the downloads below need curl.
-  install_apt_packages
+  install_system_packages
   install_nik
 
-  if have pnpm; then ok "pnpm"
-  # pnpm's own install script puts its native binary in place; without it pnpm fails under task.
-  elif have npm; then npm install --global --silent "pnpm@$PNPM_VERSION"; did "pnpm $PNPM_VERSION" # NOSONAR
-  else todo "install pnpm (needs npm)"; fi
-
-  local base
-  if have task; then ok "task"; else
-    base=https://github.com/go-task/task/releases/download/$TASK_VERSION
-    download "$base/task_linux_amd64.tar.gz" "$base/task_checksums.txt" task_linux_amd64.tar.gz "$TMP/task.tgz"
-    tar -xzf "$TMP/task.tgz" -C "$TMP" task
-    install -m 755 "$TMP/task" "$BIN_DIR/task"
-    did "task $TASK_VERSION"
+  if have npm; then
+    ensure_tool pnpm "$PNPM_VERSION" --version get_pnpm
+  else
+    todo "install pnpm (needs npm)"
   fi
-
-  if have lefthook; then ok "lefthook"; else
-    base=https://github.com/evilmartians/lefthook/releases/download/$LEFTHOOK_VERSION
-    local asset=lefthook_${LEFTHOOK_VERSION#v}_Linux_x86_64
-    download "$base/$asset" "$base/lefthook_checksums.txt" "$asset" "$TMP/lefthook"
-    install -m 755 "$TMP/lefthook" "$BIN_DIR/lefthook"
-    did "lefthook $LEFTHOOK_VERSION"
-  fi
-
-  if have kind; then ok "kind"; else
-    base=https://github.com/kubernetes-sigs/kind/releases/download/$KIND_VERSION
-    download "$base/kind-linux-amd64" "$base/kind-linux-amd64.sha256sum" kind-linux-amd64 "$TMP/kind"
-    install -m 755 "$TMP/kind" "$BIN_DIR/kind"
-    did "kind $KIND_VERSION"
-  fi
-
-  if have tilt; then ok "tilt"; else
-    base=https://github.com/tilt-dev/tilt/releases/download/$TILT_VERSION
-    local archive=tilt.${TILT_VERSION#v}.linux.x86_64.tar.gz
-    download "$base/$archive" "$base/checksums.txt" "$archive" "$TMP/tilt.tgz"
-    tar -xzf "$TMP/tilt.tgz" -C "$TMP" tilt
-    install -m 755 "$TMP/tilt" "$BIN_DIR/tilt"
-    did "tilt $TILT_VERSION"
-  fi
-
-  if have gitleaks; then ok "gitleaks"; else
-    base=https://github.com/gitleaks/gitleaks/releases/download/$GITLEAKS_VERSION
-    local leaks=gitleaks_${GITLEAKS_VERSION#v}_linux_x64.tar.gz
-    download "$base/$leaks" "$base/gitleaks_${GITLEAKS_VERSION#v}_checksums.txt" "$leaks" "$TMP/gitleaks.tgz"
-    tar -xzf "$TMP/gitleaks.tgz" -C "$TMP" gitleaks
-    install -m 755 "$TMP/gitleaks" "$BIN_DIR/gitleaks"
-    did "gitleaks $GITLEAKS_VERSION"
-  fi
-
-  if have actionlint; then ok "actionlint"; else
-    base=https://github.com/rhysd/actionlint/releases/download/$ACTIONLINT_VERSION
-    local lint=actionlint_${ACTIONLINT_VERSION#v}_linux_amd64.tar.gz
-    download "$base/$lint" "$base/actionlint_${ACTIONLINT_VERSION#v}_checksums.txt" "$lint" "$TMP/actionlint.tgz"
-    tar -xzf "$TMP/actionlint.tgz" -C "$TMP" actionlint
-    install -m 755 "$TMP/actionlint" "$BIN_DIR/actionlint"
-    did "actionlint $ACTIONLINT_VERSION"
-  fi
+  ensure_tool task "$TASK_VERSION" --version get_task
+  ensure_tool lefthook "$LEFTHOOK_VERSION" version get_lefthook
+  ensure_tool kind "$KIND_VERSION" version get_kind
+  ensure_tool tilt "$TILT_VERSION" version get_tilt
+  ensure_tool gitleaks "$GITLEAKS_VERSION" version get_gitleaks
+  ensure_tool actionlint "$ACTIONLINT_VERSION" -version get_actionlint
 
   if have claude; then ok "Claude Code"; else
     curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL https://claude.ai/install.sh | bash
     did "Claude Code"
   fi
 
-  ((PATH_HAD_BIN)) || todo "add $BIN_DIR to PATH (Ubuntu's ~/.profile does this at next login)"
+  ((PATH_HAD_BIN)) || todo "add $BIN_DIR to PATH (many distros do this at the next login)"
 }
 
 check_github() {
@@ -248,7 +353,7 @@ check_github() {
   ok "gh signed in"
   # Ubuntu 22.04 ships a gh that cannot register signing keys.
   if ! gh ssh-key add --help 2>/dev/null | grep -q -- '--type'; then
-    todo "upgrade the GitHub CLI from its apt repository: https://github.com/cli/cli/blob/trunk/docs/install_linux.md"
+    todo "upgrade the GitHub CLI (it must support gh ssh-key add --type): https://github.com/cli/cli/blob/trunk/docs/install_linux.md"
     return 1
   fi
   [[ -f $SSH_KEY.pub ]] || { todo "create an SSH key: ssh-keygen -t ed25519, then gh ssh-key add"; return 1; }
@@ -321,7 +426,7 @@ clone_repos() {
   ((${#missing[@]} == 0)) || printf '  skip  not on GitHub yet: %s\n' "${missing[*]}"
 }
 
-require_ubuntu
+detect_system
 check_wsl
 check_toolchain
 install_tools
