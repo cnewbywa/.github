@@ -26,6 +26,13 @@ finds, and skips the WSL-specific steps elsewhere. Alpine (musl) is not supporte
 ./scripts/setup.sh
 ```
 
+## AI tools are optional
+
+Nothing needs an AI tool. Claude Code is installed only on request: `task setup -- --with-claude`,
+or `AI_TOOLS=claude` in a `.env` file next to `scripts/setup.sh` (gitignored, a per-machine
+setting, separate from the running stack's own `.env`). Each repository's `AGENTS.md` holds the
+tool-neutral instructions; its `CLAUDE.md` imports it and adds the Claude-only parts.
+
 ## Use from another repository
 
 - `Taskfile.yml`: include `../.github/taskfiles/common.yml` (plus `maven.yml` and `stack.yml` as needed) with `flatten: true`.
