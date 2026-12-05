@@ -38,7 +38,8 @@ tool-neutral instructions; its `CLAUDE.md` imports it and adds the Claude-only p
 Advisory only: never a required check, and nothing else depends on it. When a pull request from one
 of the repository's own branches is opened or marked ready for review (not drafts, not forks, not
 Renovate or Dependabot), the review team from `ai-skills` runs and posts the must-fix and should-fix
-findings as one comment. Add the `ai-review` label to run it again. A comment containing `@claude`
+findings as one comment. Add the `ai-review` label to run it on demand, on a draft too, or again
+after changes. A comment containing `@claude`
 from someone with write access gets a read-only answer.
 
 It needs a `CLAUDE_CODE_OAUTH_TOKEN` secret in each repository, from `claude setup-token`; without
