@@ -10,3 +10,7 @@ Plans: https://github.com/cnewbywa/platform-plans (read-only mirror).
 ## Non-negotiables
 
 - Shared by every repository: a change here affects all of them. Actions are pinned to commit SHAs.
+
+## Skills
+
+- Skill stack: core, review (from `ai-skills`).
