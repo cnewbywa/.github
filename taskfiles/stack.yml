@@ -9,6 +9,9 @@ vars:
 tasks:
   env:
     desc: Create the stack's local secrets file if it does not exist
+    preconditions:
+      - sh: test -x "{{.TASKFILE_DIR}}/../../deploy/scripts/init-env.sh"
+        msg: deploy/scripts/init-env.sh is missing; clone the deploy repository next to this one and pull the newest version
     cmds:
       - '"{{.TASKFILE_DIR}}/../../deploy/scripts/init-env.sh" "{{.IMPL}}"'
 
