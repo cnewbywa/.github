@@ -71,6 +71,9 @@ jobs:
             service=$(basename "$dir")
             docker build -f "$GITHUB_WORKSPACE/.github/docker/java-native.Dockerfile" \
               --build-arg "SERVICE=$service" -t "$service:check" .
-            "$GITHUB_WORKSPACE/.github/scripts/smoke-image.sh" "$service:check" /health
+            # A service with a database lists non-secret settings for a throwaway one in smoke.env.
+            env_file=""
+            [[ ! -f "$dir/smoke.env" ]] || env_file="$PWD/$dir/smoke.env"
+            "$GITHUB_WORKSPACE/.github/scripts/smoke-image.sh" "$service:check" /health "$env_file"
           done
         working-directory: repo

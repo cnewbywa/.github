@@ -23,6 +23,10 @@ on:
         description: HTTP path on port 8080 that must answer before the image is pushed
         type: string
         default: ""
+      smoke-env-file:
+        description: Optional path from repo/; when the file exists, the smoke test runs next to a throwaway PostgreSQL (see smoke-image.sh)
+        type: string
+        default: ""
 permissions:
   contents: read
 jobs:
@@ -83,9 +87,12 @@ jobs:
       - name: Smoke test
         if: inputs.smoke-path != ''
         run: |
-          "$GITHUB_WORKSPACE/.github/scripts/smoke-image.sh" check:local "$SMOKE_PATH"
+          env_file=""
+          [[ -z $SMOKE_ENV_FILE || ! -f "$GITHUB_WORKSPACE/repo/$SMOKE_ENV_FILE" ]] || env_file="$GITHUB_WORKSPACE/repo/$SMOKE_ENV_FILE"
+          "$GITHUB_WORKSPACE/.github/scripts/smoke-image.sh" check:local "$SMOKE_PATH" "$env_file"
         env:
           SMOKE_PATH: ${{ inputs.smoke-path }}
+          SMOKE_ENV_FILE: ${{ inputs.smoke-env-file }}
       - id: push
         name: Push by digest
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
