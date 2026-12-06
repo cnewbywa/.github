@@ -13,19 +13,19 @@
 set -euo pipefail
 
 # renovate: datasource=github-releases depName=go-task/task
-TASK_VERSION=v3.54.0
+TASK_VERSION=v3.55.0
 # renovate: datasource=github-releases depName=evilmartians/lefthook
-LEFTHOOK_VERSION=v2.2.4
+LEFTHOOK_VERSION=v2.3.1
 # renovate: datasource=github-releases depName=kubernetes-sigs/kind
 KIND_VERSION=v0.33.0
 # renovate: datasource=github-releases depName=tilt-dev/tilt
-TILT_VERSION=v0.37.9
+TILT_VERSION=v0.38.0
 # renovate: datasource=github-releases depName=gitleaks/gitleaks
 GITLEAKS_VERSION=v8.30.1
 # renovate: datasource=github-releases depName=rhysd/actionlint
 ACTIONLINT_VERSION=v1.7.12
 # renovate: datasource=npm depName=pnpm
-PNPM_VERSION=12.23.0
+PNPM_VERSION=12.26.0
 NIK_SDKMAN_ID=25.0.5.1+1-nik
 
 # Minimum versions of tools that are not installed here.

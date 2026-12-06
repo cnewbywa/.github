@@ -17,12 +17,12 @@ jobs:
           repository: cnewbywa/.github
           path: .github
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
           package-manager-cache: false
       # pnpm's own install script puts its native binary in place; without it pnpm fails under task.
-      - run: npm install --global pnpm@12.23.0 # NOSONAR
+      - run: npm install --global pnpm@12.26.0 # NOSONAR
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         with:
           repo-token: ${{ github.token }}
