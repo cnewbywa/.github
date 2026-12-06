@@ -2,7 +2,7 @@
 FROM --platform=$BUILDPLATFORM node:26-slim AS build
 WORKDIR /src
 # pnpm's own install script puts its native binary in place; without it pnpm fails under task.
-RUN npm install --global pnpm@12.23.0 # NOSONAR
+RUN npm install --global pnpm@12.26.0 # NOSONAR
 COPY . .
 RUN pnpm install --frozen-lockfile && pnpm build
 

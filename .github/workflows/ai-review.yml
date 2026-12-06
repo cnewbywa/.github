@@ -39,7 +39,7 @@ jobs:
       - name: Review with the project's team
         id: review
         if: env.HAS_TOKEN == 'true'
-        uses: anthropics/claude-code-action@9f8ede8e419ef9c96137a6e6da7e943d25a08412 # v1.0.292
+        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         env:
           # Reviewers must finish before the report: background ones can outlive the run.
           CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
