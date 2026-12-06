@@ -26,11 +26,12 @@ if [[ -n $env_file ]]; then
   network="smoke-$$-$RANDOM"
   docker network create "$network" >/dev/null
   postgres=$(docker run -d --rm --network "$network" --network-alias smoke-postgres -e POSTGRES_PASSWORD=smoke postgres:18.7)
+  # Over TCP: the first-start init server listens on the unix socket only.
   for _ in $(seq 1 30); do
-    docker exec "$postgres" pg_isready -U postgres -q && break
+    docker exec "$postgres" pg_isready -h 127.0.0.1 -U postgres -q && break
     sleep 1
   done
-  docker exec "$postgres" pg_isready -U postgres -q || { echo "the smoke database did not start" >&2; exit 1; }
+  docker exec "$postgres" pg_isready -h 127.0.0.1 -U postgres -q || { echo "the smoke database did not start" >&2; exit 1; }
   run_args+=(--network "$network" --env-file "$env_file")
 fi
 
