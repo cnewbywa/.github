@@ -9,7 +9,7 @@ Plans: https://github.com/cnewbywa/platform-plans (read-only mirror).
 
 ## Non-negotiables
 
-- Shared by every repository: a change here affects all of them. Actions are pinned to commit SHAs.
+- Shared by every repository: a change here affects all of them. Actions are pinned to commit SHAs, with one exception: other repositories call the reusable workflows here at `@main`, so what is merged here takes effect in all of them at once.
 
 ## Skills
 

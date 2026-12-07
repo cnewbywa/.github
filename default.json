@@ -71,6 +71,13 @@
   ],
   "packageRules": [
     {
+      "description": "The shared workflows are our own and are followed at main, not pinned to a commit",
+      "matchPackageNames": [
+        "cnewbywa/.github"
+      ],
+      "pinDigests": false
+    },
+    {
       "description": "Our own modules are built from source and are not on Maven Central",
       "matchDatasources": [
         "maven"
