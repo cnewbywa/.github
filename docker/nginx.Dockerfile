@@ -7,6 +7,8 @@ COPY . .
 RUN pnpm install --frozen-lockfile && pnpm build
 
 FROM nginx/nginx-unprivileged:stable-alpine@sha256:6d0c064fead7c19190cfaefb10a39281936be40cf2420da36596c74b4ebd82fd
+# The base already runs as this user; said here so that it is visible and checked.
+USER 101
 COPY --from=build /src/dist /usr/share/nginx/html
 LABEL org.opencontainers.image.licenses="Apache-2.0"
 EXPOSE 8080
