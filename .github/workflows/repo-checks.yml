@@ -1,5 +1,5 @@
 name: Repository checks
-# Checks every repository needs, whatever it contains: secrets and workflow lint.
+# Checks every repository needs, whatever it contains: secrets, workflow and shell script lint.
 on:
   workflow_call:
 permissions:
@@ -21,6 +21,9 @@ jobs:
       - name: Install the pinned linters
         run: .github/scripts/ci-install-linters.sh
       - run: actionlint
+        working-directory: repo
+      # The pinned version installed above. A repository without scripts has nothing to check.
+      - run: git ls-files -z '*.sh' | xargs -0 --no-run-if-empty shellcheck --severity=warning
         working-directory: repo
       - run: gitleaks git --redact --no-banner
         working-directory: repo

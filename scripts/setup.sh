@@ -152,7 +152,7 @@ check_wsl() {
     todo "could not read the machine's RAM; set memory in .wslconfig to 75% of it"
   fi
   for key in "${settings[@]}"; do
-    if [[ -f $config ]] && tr -d ' \r' <"$config" | grep -qix "$key"; then
+    if [[ -f $config ]] && grep -qix "$key" < <(tr -d ' \r' <"$config"); then
       ok ".wslconfig $key"
     else
       todo "set $key in $profile\\.wslconfig, then: wsl --shutdown"
@@ -257,7 +257,7 @@ install_system_packages() {
 }
 
 install_nik() {
-  if have native-image && native-image --version 2>&1 | grep -q 'native-image 25'; then
+  if have native-image && grep -q 'native-image 25' < <(native-image --version 2>&1); then
     ok "Liberica NIK 25"
   elif [[ -s $HOME/.sdkman/bin/sdkman-init.sh ]]; then
     set +u
@@ -361,7 +361,7 @@ check_github() {
   fi
   ok "gh signed in"
   # Ubuntu 22.04 ships a gh that cannot register signing keys.
-  if ! gh ssh-key add --help 2>/dev/null | grep -q -- '--type'; then
+  if ! grep -q -- '--type' < <(gh ssh-key add --help 2>/dev/null); then
     todo "upgrade the GitHub CLI (it must support gh ssh-key add --type): https://github.com/cli/cli/blob/trunk/docs/install_linux.md"
     return 1
   fi
