@@ -22,7 +22,7 @@ jobs:
         run: .github/scripts/ci-install-linters.sh
       - run: actionlint
         working-directory: repo
-      # The runner image brings shellcheck; a repository without scripts has nothing to check.
+      # The pinned version installed above. A repository without scripts has nothing to check.
       - run: git ls-files -z '*.sh' | xargs -0 --no-run-if-empty shellcheck --severity=warning
         working-directory: repo
       - run: gitleaks git --redact --no-banner
