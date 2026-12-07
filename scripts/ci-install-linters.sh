@@ -18,9 +18,9 @@ mkdir -p "$bin"
 fetch() {
   (
     cd "$RUNNER_TEMP"
-    curl --retry 3 --retry-all-errors -fsSLO "$1/$2"
+    curl --proto '=https' --retry 3 --retry-all-errors -fsSLO "$1/$2"
     # To a file, not a pipe: a retried download must start the file over.
-    curl --retry 3 --retry-all-errors -fsSLO "$1/$3"
+    curl --proto '=https' --retry 3 --retry-all-errors -fsSLO "$1/$3"
     grep " $2\$" "$3" | sha256sum --check
     tar -xzf "$2" -C "$bin" "$4"
     rm "$2" "$3"
@@ -34,7 +34,7 @@ fetch "https://github.com/rhysd/actionlint/releases/download/$ACTIONLINT_VERSION
 (
   cd "$RUNNER_TEMP"
   archive="shellcheck-$SHELLCHECK_VERSION.linux.x86_64.tar.gz"
-  curl --retry 3 --retry-all-errors -fsSLO \
+  curl --proto '=https' --retry 3 --retry-all-errors -fsSLO \
     "https://github.com/koalaman/shellcheck/releases/download/$SHELLCHECK_VERSION/$archive"
   echo "$SHELLCHECK_SHA256  $archive" | sha256sum --check
   tar -xzf "$archive" -C "$bin" --strip-components=1 "shellcheck-$SHELLCHECK_VERSION/shellcheck"
