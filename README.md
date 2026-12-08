@@ -59,6 +59,14 @@ one the jobs say so and do nothing. The token uses your Claude subscription's li
 
 Keep this clone next to the others, in a folder named `.github`.
 
+## Maven downloads in CI
+
+Third-party libraries come from Maven Central, not from a mirror: downloaded libraries are not verified
+against checksums or signatures of our own, so each extra host would be trusted blindly. Maven
+Central limits downloads per address, so the test and native jobs reuse their cache across POM
+changes within a month. Each month's first run downloads everything once: starting from last
+month's cache would carry old and bad files forward for good.
+
 ## Container images
 
 `docker/` holds the shared templates. Runtime bases are pinned by digest and must be ones Trivy can
