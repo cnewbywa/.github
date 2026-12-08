@@ -17,6 +17,7 @@ jobs:
         run: scripts/ci-install-linters.sh
       - run: actionlint
       - run: shellcheck --severity=warning scripts/*.sh
+      - run: scripts/test-setup.sh
       - run: gitleaks git --redact --no-banner
   sonar:
     uses: ./.github/workflows/sonar.yml

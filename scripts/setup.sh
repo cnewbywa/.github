@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prepares a Linux machine for the project. Safe to run again.
+# Prepares a Linux, macOS or Windows (Git Bash) machine for the project. Safe to run again.
 # First run (before Task exists): ./scripts/setup.sh   Afterwards: task setup
 #
 # Options: --with-claude installs Claude Code and checks its sign-in; so does
@@ -7,9 +7,13 @@
 # AI tools are optional: nothing else needs them.
 #
 # It checks tools and their versions, not the distro. The reference setup is
-# Ubuntu on WSL 3.0; on other Linux machines the same tools are installed with
-# the package manager found (apt, dnf, yum, zypper or pacman), and the
-# WSL-specific steps are skipped outside WSL.
+# Ubuntu on WSL 3.0; on other machines the same tools are installed with the
+# package manager found (apt, dnf, yum, zypper, pacman, Homebrew or winget), and
+# the WSL-specific steps are skipped outside WSL. macOS and Windows are best
+# effort: they are not tested on real machines.
+#
+# Keep it running on bash 3.2 (what macOS ships): an empty array is expanded as
+# ${name[@]+"${name[@]}"}.
 set -euo pipefail
 
 # renovate: datasource=github-releases depName=go-task/task
@@ -74,6 +78,14 @@ esac
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
+# linux, macos or windows (Git Bash, MSYS2 or Cygwin).
+case $(uname -s) in
+  Linux) OS=linux EXE="" ;;
+  Darwin) OS=macos EXE="" ;;
+  MINGW* | MSYS* | CYGWIN*) OS=windows EXE=.exe ;;
+  *) OS=other EXE="" ;;
+esac
+
 # Names that release assets use for this machine's architecture.
 case $(uname -m) in
   x86_64 | amd64) ARCH=amd64 ARCH_X=x86_64 ARCH_GL=x64 ;;
@@ -81,28 +93,58 @@ case $(uname -m) in
   *) ARCH="" ARCH_X="" ARCH_GL="" ;;
 esac
 
+sha256_of() {
+  if have sha256sum; then sha256sum "$1"; else shasum -a 256 "$1"; fi | awk '{print $1}'
+}
+
 # download <url> <checksum-url> <name-in-checksum-file> <output>
 download() {
   local url=$1 sums=$2 name=$3 out=$4 expected
   curl -fsSL "$url" -o "$out"
-  expected=$(curl -fsSL "$sums" | awk -v n="$name" '$2 == n || $2 == "*" n {print $1}')
+  expected=$(curl -fsSL "$sums" | tr -d '\r' | awk -v n="$name" '$2 == n || $2 == "*" n {print $1}')
   [[ -n $expected ]] || { echo "no checksum for $name" >&2; return 1; }
-  echo "$expected  $out" | sha256sum --check --quiet
+  [[ $(sha256_of "$out") == "$expected" ]] || { echo "checksum mismatch for $name" >&2; return 1; }
+}
+
+# fetch_archive <release-url> <archive> <checksum-file> <binary>: downloads, checks and installs it.
+fetch_archive() {
+  local base=$1 archive=$2 sums=$3 binary=$4$EXE
+  download "$base/$archive" "$base/$sums" "$archive" "$TMP/$archive" || return 1
+  case $archive in
+    *.zip) unzip -q -o "$TMP/$archive" "$binary" -d "$TMP" || return 1 ;;
+    *) tar -xzf "$TMP/$archive" -C "$TMP" "$binary" || return 1 ;;
+  esac
+  install -m 755 "$TMP/$binary" "$BIN_DIR/$binary"
+}
+
+# fetch_binary <release-url> <asset> <checksum-file> <binary>: for assets that are not packed.
+fetch_binary() {
+  local base=$1 asset=$2 sums=$3 binary=$4$EXE
+  download "$base/$asset" "$base/$sums" "$asset" "$TMP/$asset" || return 1
+  install -m 755 "$TMP/$asset" "$BIN_DIR/$binary"
 }
 
 detect_system() {
   section "System"
-  local pretty="Linux"
-  if [[ -r /etc/os-release ]]; then
-    # shellcheck source=/dev/null
-    pretty=$(. /etc/os-release && echo "${PRETTY_NAME:-Linux}")
-  fi
+  local pretty managers manager
+  case $OS in
+    linux)
+      pretty="Linux" managers="apt-get dnf yum zypper pacman"
+      if [[ -r /etc/os-release ]]; then
+        # shellcheck source=/dev/null
+        pretty=$(. /etc/os-release && echo "${PRETTY_NAME:-Linux}")
+      fi
+      ;;
+    macos) pretty="macOS $(sw_vers -productVersion 2>/dev/null || true)" managers=brew ;;
+    windows) pretty="Windows ($(uname -s))" managers=winget ;;
+    *) pretty=$(uname -s) managers="" ;;
+  esac
   PKG=""
-  local manager
-  for manager in apt-get dnf yum zypper pacman; do
+  for manager in $managers; do
     if have "$manager"; then PKG=$manager; break; fi
   done
   note "$pretty, $(uname -m), package manager: ${PKG:-none found}"
+  [[ $OS != other ]] || todo "unsupported system $(uname -s): install the tools yourself"
   [[ -n $ARCH ]] || todo "unsupported CPU architecture $(uname -m): install Task, lefthook, kind, Tilt, gitleaks and actionlint yourself"
 }
 
@@ -180,6 +222,8 @@ check_toolchain() {
     ok "Docker engine"
   elif is_wsl; then
     todo "start Docker: Docker Desktop (with WSL integration for this distro) or Docker Engine in WSL2"
+  elif [[ $OS != linux ]]; then
+    todo "install and start Docker Desktop (or another Docker engine)"
   else
     todo "start the Docker engine"
   fi
@@ -208,16 +252,69 @@ install_packages() {
     return 1
   fi
   case $PKG in
-    apt-get) "${sudo[@]}" apt-get update -qq && "${sudo[@]}" apt-get install -y -qq "$@" >/dev/null ;;
-    dnf | yum) "${sudo[@]}" "$PKG" install -y -q "$@" >/dev/null ;;
-    zypper) "${sudo[@]}" zypper --non-interactive --quiet install "$@" >/dev/null ;;
-    pacman) "${sudo[@]}" pacman -S --needed --noconfirm "$@" >/dev/null ;;
+    apt-get) ${sudo[@]+"${sudo[@]}"} apt-get update -qq && ${sudo[@]+"${sudo[@]}"} apt-get install -y -qq "$@" >/dev/null ;;
+    dnf | yum) ${sudo[@]+"${sudo[@]}"} "$PKG" install -y -q "$@" >/dev/null ;;
+    zypper) ${sudo[@]+"${sudo[@]}"} zypper --non-interactive --quiet install "$@" >/dev/null ;;
+    pacman) ${sudo[@]+"${sudo[@]}"} pacman -S --needed --noconfirm "$@" >/dev/null ;;
     *) return 1 ;;
   esac
 }
 
+# True for OpenSSL 3.2 or newer, which the local certificates need (macOS ships LibreSSL).
+new_enough_openssl() {
+  local version
+  version=$(openssl version 2>/dev/null || true)
+  [[ $version == OpenSSL\ * ]] && version_ge "$(first_version <<<"$version")" 3.2
+}
+
+# Xcode's command line tools bring the compiler and zlib; curl and unzip come with macOS.
+install_macos_packages() {
+  xcode-select -p >/dev/null 2>&1 && ok "Xcode command line tools" ||
+    todo "run: xcode-select --install"
+  local need needs=()
+  for need in jq shellcheck; do have "$need" || needs+=("$need"); done
+  new_enough_openssl || needs+=(openssl@3)
+  if ((${#needs[@]} == 0)); then
+    ok "system packages (jq, shellcheck, OpenSSL)"
+    return
+  fi
+  if [[ $PKG != brew ]]; then
+    todo "install Homebrew (https://brew.sh), then run setup again (needed: ${needs[*]})"
+    return
+  fi
+  if brew install --quiet "${needs[@]}"; then
+    did "system packages: ${needs[*]}"
+  else
+    todo "run: brew install ${needs[*]}"
+  fi
+  new_enough_openssl ||
+    todo "put OpenSSL first on PATH: export PATH=\"$(brew --prefix openssl@3 2>/dev/null)/bin:\$PATH\""
+}
+
+# Git for Windows brings curl, unzip and OpenSSL. Native images are not built on Windows.
+install_windows_packages() {
+  local need id missing=0
+  for need in jq:jqlang.jq shellcheck:koalaman.shellcheck; do
+    id=${need#*:} need=${need%:*}
+    have "$need" && continue
+    missing=1
+    if [[ $PKG == winget ]] && winget install --exact --id "$id" --silent \
+      --accept-source-agreements --accept-package-agreements >/dev/null; then
+      did "$need (open a new terminal to find it)"
+    else
+      todo "install $need: winget install --exact --id $id"
+    fi
+  done
+  ((missing)) || ok "system packages (jq, shellcheck)"
+  new_enough_openssl || todo "update Git for Windows: OpenSSL 3.2 or newer is needed"
+}
+
 # gcc and the zlib headers are for native images; unzip is for the Maven wrapper.
 install_system_packages() {
+  case $OS in
+    macos) install_macos_packages; return ;;
+    windows) install_windows_packages; return ;;
+  esac
   local needs=() need
   have gcc || needs+=(gcc)
   [[ -f /usr/include/zlib.h ]] || needs+=(zlib)
@@ -257,7 +354,9 @@ install_system_packages() {
 }
 
 install_nik() {
-  if have native-image && grep -q 'native-image 25' < <(native-image --version 2>&1); then
+  if [[ $OS == windows ]]; then
+    note "Liberica NIK is not set up on Windows: native images are for Linux (CI, or task image)"
+  elif have native-image && grep -q 'native-image 25' < <(native-image --version 2>&1); then
     ok "Liberica NIK 25"
   elif [[ -s $HOME/.sdkman/bin/sdkman-init.sh ]]; then
     set +u
@@ -271,40 +370,45 @@ install_nik() {
   fi
 }
 
-# Downloaders for the tools installed into ~/.local/bin, each at its pinned version.
+# Downloaders for the tools installed into ~/.local/bin, each at its pinned version. The projects
+# name their systems and architectures differently, and Windows archives are mostly zip files.
+packed() { if [[ $OS == windows ]]; then echo zip; else echo tar.gz; fi; }
+go_os() { if [[ $OS == macos ]]; then echo darwin; else echo "$OS"; fi; }
+
 get_task() {
-  local base=https://github.com/go-task/task/releases/download/$TASK_VERSION
-  download "$base/task_linux_$ARCH.tar.gz" "$base/task_checksums.txt" "task_linux_$ARCH.tar.gz" "$TMP/task.tgz"
-  tar -xzf "$TMP/task.tgz" -C "$TMP" task && install -m 755 "$TMP/task" "$BIN_DIR/task"
+  fetch_archive "https://github.com/go-task/task/releases/download/$TASK_VERSION" \
+    "task_$(go_os)_$ARCH.$(packed)" task_checksums.txt task
 }
 get_lefthook() {
-  local base=https://github.com/evilmartians/lefthook/releases/download/$LEFTHOOK_VERSION
-  local asset=lefthook_${LEFTHOOK_VERSION#v}_Linux_$ARCH_X
-  download "$base/$asset" "$base/lefthook_checksums.txt" "$asset" "$TMP/lefthook"
-  install -m 755 "$TMP/lefthook" "$BIN_DIR/lefthook"
+  local system
+  case $OS in macos) system=MacOS ;; windows) system=Windows ;; *) system=Linux ;; esac
+  fetch_binary "https://github.com/evilmartians/lefthook/releases/download/$LEFTHOOK_VERSION" \
+    "lefthook_${LEFTHOOK_VERSION#v}_${system}_$ARCH_X$EXE" lefthook_checksums.txt lefthook
 }
 get_kind() {
-  local base=https://github.com/kubernetes-sigs/kind/releases/download/$KIND_VERSION
-  download "$base/kind-linux-$ARCH" "$base/kind-linux-$ARCH.sha256sum" "kind-linux-$ARCH" "$TMP/kind"
-  install -m 755 "$TMP/kind" "$BIN_DIR/kind"
+  # No Windows build for ARM.
+  [[ $OS:$ARCH != windows:arm64 ]] || return 1
+  local asset
+  asset=kind-$(go_os)-$ARCH
+  fetch_binary "https://github.com/kubernetes-sigs/kind/releases/download/$KIND_VERSION" \
+    "$asset" "$asset.sha256sum" kind
 }
 get_tilt() {
-  local base=https://github.com/tilt-dev/tilt/releases/download/$TILT_VERSION
-  local archive=tilt.${TILT_VERSION#v}.linux.$ARCH_X.tar.gz
-  download "$base/$archive" "$base/checksums.txt" "$archive" "$TMP/tilt.tgz"
-  tar -xzf "$TMP/tilt.tgz" -C "$TMP" tilt && install -m 755 "$TMP/tilt" "$BIN_DIR/tilt"
+  [[ $OS:$ARCH != windows:arm64 ]] || return 1
+  local system=$OS
+  [[ $OS != macos ]] || system=mac
+  fetch_archive "https://github.com/tilt-dev/tilt/releases/download/$TILT_VERSION" \
+    "tilt.${TILT_VERSION#v}.$system.$ARCH_X.$(packed)" checksums.txt tilt
 }
 get_gitleaks() {
-  local base=https://github.com/gitleaks/gitleaks/releases/download/$GITLEAKS_VERSION
-  local archive=gitleaks_${GITLEAKS_VERSION#v}_linux_$ARCH_GL.tar.gz
-  download "$base/$archive" "$base/gitleaks_${GITLEAKS_VERSION#v}_checksums.txt" "$archive" "$TMP/gitleaks.tgz"
-  tar -xzf "$TMP/gitleaks.tgz" -C "$TMP" gitleaks && install -m 755 "$TMP/gitleaks" "$BIN_DIR/gitleaks"
+  fetch_archive "https://github.com/gitleaks/gitleaks/releases/download/$GITLEAKS_VERSION" \
+    "gitleaks_${GITLEAKS_VERSION#v}_$(go_os)_$ARCH_GL.$(packed)" \
+    "gitleaks_${GITLEAKS_VERSION#v}_checksums.txt" gitleaks
 }
 get_actionlint() {
-  local base=https://github.com/rhysd/actionlint/releases/download/$ACTIONLINT_VERSION
-  local archive=actionlint_${ACTIONLINT_VERSION#v}_linux_$ARCH.tar.gz
-  download "$base/$archive" "$base/actionlint_${ACTIONLINT_VERSION#v}_checksums.txt" "$archive" "$TMP/actionlint.tgz"
-  tar -xzf "$TMP/actionlint.tgz" -C "$TMP" actionlint && install -m 755 "$TMP/actionlint" "$BIN_DIR/actionlint"
+  fetch_archive "https://github.com/rhysd/actionlint/releases/download/$ACTIONLINT_VERSION" \
+    "actionlint_${ACTIONLINT_VERSION#v}_$(go_os)_$ARCH.$(packed)" \
+    "actionlint_${ACTIONLINT_VERSION#v}_checksums.txt" actionlint
 }
 get_pnpm() { npm install --global --silent "pnpm@$PNPM_VERSION" > /dev/null; } # NOSONAR
 
@@ -320,12 +424,12 @@ ensure_tool() {
       return
     fi
     path=$(command -v "$cmd")
-    if [[ $path != "$BIN_DIR/$cmd" && $cmd != pnpm ]]; then
+    if [[ ${path%.exe} != "$BIN_DIR/$cmd" && $cmd != pnpm ]]; then
       todo "upgrade $cmd to $want or newer (found $found at $path)"
       return
     fi
   fi
-  if [[ -z $ARCH && $cmd != pnpm ]]; then
+  if [[ (-z $ARCH || $OS == other) && $cmd != pnpm ]]; then
     return
   fi
   if "$installer"; then did "$cmd $want"; else todo "install $cmd $want yourself"; fi
@@ -362,7 +466,7 @@ check_github() {
   ok "gh signed in"
   # Ubuntu 22.04 ships a gh that cannot register signing keys.
   if ! grep -q -- '--type' < <(gh ssh-key add --help 2>/dev/null); then
-    todo "upgrade the GitHub CLI (it must support gh ssh-key add --type): https://github.com/cli/cli/blob/trunk/docs/install_linux.md"
+    todo "upgrade the GitHub CLI (it must support gh ssh-key add --type): https://cli.github.com"
     return 1
   fi
   [[ -f $SSH_KEY.pub ]] || { todo "create an SSH key: ssh-keygen -t ed25519, then gh ssh-key add"; return 1; }
@@ -415,7 +519,7 @@ read_ai_tools_setting() {
   [[ -f $env_file ]] || return 0
   value=$(sed -n -E 's/^[[:space:]]*AI_TOOLS[[:space:]]*=[[:space:]]*//p' "$env_file" | tail -n 1 | tr -d "\"'\r ")
   IFS=',' read -ra requested <<<"$value"
-  for tool in "${requested[@]}"; do
+  for tool in ${requested[@]+"${requested[@]}"}; do
     case $tool in
       claude) WITH_CLAUDE=1 ;;
       "") ;;
@@ -433,6 +537,8 @@ ai_tools() {
   fi
   if have claude; then
     ok "Claude Code"
+  elif [[ $OS == windows ]]; then
+    todo "install Claude Code: https://code.claude.com/docs/en/setup"
   elif curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL https://claude.ai/install.sh | bash; then
     did "Claude Code"
   else
@@ -466,19 +572,24 @@ clone_repos() {
   ((${#missing[@]} == 0)) || printf '  skip  not on GitHub yet: %s\n' "${missing[*]}"
 }
 
-detect_system
-check_wsl
-check_toolchain
-install_tools
-if check_github; then
-  setup_signing
-  clone_repos
-fi
-ai_tools
+main() {
+  detect_system
+  check_wsl
+  check_toolchain
+  install_tools
+  if check_github; then
+    setup_signing
+    clone_repos
+  fi
+  ai_tools
 
-if ((${#TODO[@]})); then
-  printf '\n%d thing(s) left to do:\n' "${#TODO[@]}"
-  printf -- '- %s\n' "${TODO[@]}"
-  exit 1
-fi
-printf '\nSetup complete.\n'
+  if ((${#TODO[@]})); then
+    printf '\n%d thing(s) left to do:\n' "${#TODO[@]}"
+    printf -- '- %s\n' "${TODO[@]}"
+    exit 1
+  fi
+  printf '\nSetup complete.\n'
+}
+
+# Sourced by the tests, which call single functions.
+[[ ${BASH_SOURCE[0]} != "$0" ]] || main
