@@ -59,6 +59,15 @@ one the jobs say so and do nothing. The token uses your Claude subscription's li
 
 Keep this clone next to the others, in a folder named `.github`.
 
+## Maven downloads in CI
+
+Maven Central limits how much one address may download, and GitHub's runners share addresses. The
+Maven workflows and image builds therefore read it through
+[Google's mirror](https://storage-download.googleapis.com/maven-central/index.html), which Google
+does not officially support and updates a few times a day: a version released within the last hours
+may be missing. To go back to Maven Central, remove `MAVEN_MIRROR_URL` and `MVNW_REPOURL` and the
+mirror settings from the workflows. Developer machines use Maven Central.
+
 ## Container images
 
 `docker/` holds the shared templates. Runtime bases are pinned by digest and must be ones Trivy can

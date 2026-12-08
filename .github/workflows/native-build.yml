@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
   packages: read
+# Maven Central limits how much one address may download, and runners share addresses. CI therefore
+# reads it through Google's mirror; developer machines are not affected.
+env:
+  MAVEN_MIRROR_URL: https://maven-central.storage-download.googleapis.com/maven2
+  MVNW_REPOURL: https://maven-central.storage-download.googleapis.com/maven2
 jobs:
   native:
     strategy:
@@ -29,16 +34,29 @@ jobs:
         with:
           distribution: liberica
           java-version: ${{ inputs.java-version }}
-          cache: maven
           github-token: ${{ github.token }}
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         with:
           repo-token: ${{ github.token }}
+      # Falls back to the test job's cache, which holds most of the same files.
+      - name: Cache the Maven repository
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: maven-native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('repo/**/pom.xml') }}
+          restore-keys: |
+            maven-native-${{ runner.os }}-${{ runner.arch }}-
+            maven-repo-${{ runner.os }}-
+      - name: Use the Maven Central mirror
+        run: |
+          mkdir -p ~/.m2
+          printf '<settings><mirrors><mirror><id>google-maven-central</id><mirrorOf>central</mirrorOf><url>%s</url></mirror></mirrors></settings>\n' \
+            "$MAVEN_MIRROR_URL" > ~/.m2/settings.xml
       - name: Cache the Maven distribution
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/wrapper/dists
-          key: maven-wrapper-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('repo/**/maven-wrapper.properties') }}
+          key: maven-wrapper-mirror-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('repo/**/maven-wrapper.properties') }}
       # Maven Central downloads fail now and then; one failure should not fail the job.
       - name: Fetch Maven
         run: for i in 1 2 3 4 5; do ./mvnw -B -ntp -q --version && exit 0; sleep $((i * 10)); done; exit 1
@@ -70,7 +88,8 @@ jobs:
           for dir in services/*/; do
             service=$(basename "$dir")
             docker build -f "$GITHUB_WORKSPACE/.github/docker/java-native.Dockerfile" \
-              --build-arg "SERVICE=$service" -t "$service:check" .
+              --build-arg "SERVICE=$service" \
+              --build-arg "MAVEN_MIRROR_URL=$MAVEN_MIRROR_URL" -t "$service:check" .
             # A service with a database lists non-secret settings for a throwaway one in smoke.env.
             env_file=""
             [[ ! -f "$dir/smoke.env" ]] || env_file="$PWD/$dir/smoke.env"
