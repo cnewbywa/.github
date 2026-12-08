@@ -40,14 +40,19 @@ jobs:
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         with:
           repo-token: ${{ github.token }}
+      # The month in the key empties the cache now and then: it would otherwise only grow, and keep
+      # a bad file for good.
+      - name: Month for the cache key
+        id: month
+        run: echo "value=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
       # Not setup-java's cache: that starts empty after any POM change. This one starts from the
       # newest earlier one, so only what changed is downloaded.
       - name: Cache the Maven repository
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository
-          key: maven-repo-${{ runner.os }}-${{ hashFiles('repo/**/pom.xml') }}
-          restore-keys: maven-repo-${{ runner.os }}-
+          key: maven-repo-${{ runner.os }}-${{ steps.month.outputs.value }}-${{ hashFiles('repo/**/pom.xml') }}
+          restore-keys: maven-repo-${{ runner.os }}-${{ steps.month.outputs.value }}-
       - name: Cache the Maven distribution
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

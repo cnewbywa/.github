@@ -61,10 +61,10 @@ Keep this clone next to the others, in a folder named `.github`.
 
 ## Maven downloads in CI
 
-CI downloads from Maven Central only, not from a mirror: downloaded libraries are not verified
+Third-party libraries come from Maven Central, not from a mirror: downloaded libraries are not verified
 against checksums or signatures of our own, so each extra host would be trusted blindly. Maven
 Central limits downloads per address, so the test and native jobs reuse their cache across POM
-changes.
+changes within a month.
 
 ## Container images
 
