@@ -17,6 +17,13 @@ jobs:
         run: scripts/ci-install-linters.sh
       - run: actionlint
       - run: shellcheck --severity=warning scripts/*.sh
+      - run: scripts/test-setup.sh
+      # setup.sh must also run on the bash that macOS ships. That version is final, so the pin is too.
+      - name: Test setup.sh with bash 3.2
+        run: >-
+          docker run --rm --network none -v "$PWD:/repo:ro"
+          bash:3.2.57@sha256:2556c2da19c32c1614d318645c73a7bf64d38be21cf69e98e3ca51f053983719
+          bash /repo/scripts/test-setup.sh
       - run: gitleaks git --redact --no-banner
   sonar:
     uses: ./.github/workflows/sonar.yml

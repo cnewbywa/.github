@@ -19,8 +19,14 @@ Plans: [platform-plans](https://github.com/cnewbywa/platform-plans/blob/main/doc
 ## Set up a machine
 
 The reference setup is Ubuntu on WSL 3.0, but the script checks tools and versions, not the
-distro. It installs system packages with `apt`, `dnf`, `yum`, `zypper` or `pacman`, whichever it
-finds, and skips the WSL-specific steps elsewhere. Alpine (musl) is not supported.
+distro. It runs on Linux, macOS and Windows and installs system packages with whichever of `apt`,
+`dnf`, `yum`, `zypper`, `pacman`, Homebrew or `winget` it finds; the WSL-specific steps are
+skipped elsewhere. Alpine (musl) is not supported.
+
+macOS and Windows are best effort: CI runs on Linux only and neither has been tried on a real
+machine. On Windows, run it and the `task` commands in Git Bash (from Git for Windows). Native images are not set up there,
+and on Windows on ARM kind and Tilt are left to you. On every system, install Node, Go, Docker, the
+GitHub CLI and Java yourself: the script checks them and says what is missing.
 
 ```bash
 ./scripts/setup.sh

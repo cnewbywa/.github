@@ -16,3 +16,4 @@ tasks:
     cmds:
       - actionlint
       - shellcheck --severity=warning scripts/*.sh
+      - bash scripts/test-setup.sh

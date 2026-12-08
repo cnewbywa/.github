@@ -8,7 +8,8 @@ tasks:
     desc: Check and prepare this machine (safe to run again)
     interactive: true
     cmds:
-      - '"{{.TASKFILE_DIR}}/../scripts/setup.sh" {{.CLI_ARGS}}'
+      # Through bash: Task cannot start a script by its first line on Windows.
+      - 'bash "{{.TASKFILE_DIR}}/../scripts/setup.sh" {{.CLI_ARGS}}'
 
   hooks:
     desc: Install this repository's Git hooks
@@ -24,4 +25,4 @@ tasks:
     desc: AI review of the current branch (task review -- [--staged] [--quick] [path])
     interactive: true
     cmds:
-      - '"{{.TASKFILE_DIR}}/../../ai-skills/scripts/review.sh" {{.CLI_ARGS}}'
+      - 'bash "{{.TASKFILE_DIR}}/../../ai-skills/scripts/review.sh" {{.CLI_ARGS}}'
