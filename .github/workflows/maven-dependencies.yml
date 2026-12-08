@@ -4,11 +4,6 @@ on:
   workflow_call:
 permissions:
   contents: write
-# Maven Central limits how much one address may download, and runners share addresses. CI therefore
-# reads it through Google's mirror; developer machines are not affected.
-env:
-  MAVEN_MIRROR_URL: https://maven-central.storage-download.googleapis.com/maven2
-  MVNW_REPOURL: https://maven-central.storage-download.googleapis.com/maven2
 jobs:
   submit:
     runs-on: ubuntu-26.04
@@ -20,17 +15,12 @@ jobs:
         with:
           distribution: liberica
           java-version: "25"
-          cache-jdk: true
-          mvn-mirrors: google-maven-central:${{ env.MAVEN_MIRROR_URL }}:central
-      # An input the action does not know is only a warning: Central would be used without notice.
-      - name: Check that the mirror is configured
-        run: grep -q google-maven-central ~/.m2/settings.xml
-      # No repository cache: this job may write, so it reuses no libraries from earlier runs.
+          cache: maven
       - name: Cache the Maven distribution
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/wrapper/dists
-          key: maven-wrapper-mirror-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/maven-wrapper.properties') }}
+          key: maven-wrapper-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/maven-wrapper.properties') }}
       # Maven Central downloads fail now and then; one failure should not fail the job.
       - name: Fetch Maven
         run: for i in 1 2 3 4 5; do ./mvnw -B -ntp -q --version && exit 0; sleep $((i * 10)); done; exit 1

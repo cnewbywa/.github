@@ -61,12 +61,10 @@ Keep this clone next to the others, in a folder named `.github`.
 
 ## Maven downloads in CI
 
-Maven Central limits how much one address may download, and GitHub's runners share addresses. The
-Maven workflows and image builds therefore read it through
-[Google's mirror](https://storage-download.googleapis.com/maven-central/index.html), which Google
-does not officially support and updates a few times a day: a version released within the last hours
-may be missing. To go back to Maven Central, remove `MAVEN_MIRROR_URL` and `MVNW_REPOURL` and the
-mirror settings from the workflows. Developer machines use Maven Central.
+CI downloads from Maven Central only, not from a mirror: downloaded libraries are not verified
+against checksums or signatures of our own, so each extra host would be trusted blindly. Maven
+Central limits downloads per address, so the test and native jobs reuse their cache across POM
+changes.
 
 ## Container images
 
