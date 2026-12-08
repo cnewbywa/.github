@@ -291,7 +291,7 @@ install_macos_packages() {
     todo "put OpenSSL first on PATH: export PATH=\"$(brew --prefix openssl@3 2>/dev/null)/bin:\$PATH\""
 }
 
-# Git for Windows brings curl, unzip and OpenSSL. Native images are not built on Windows.
+# Git for Windows brings curl, unzip (see its package-versions list) and OpenSSL. Native images are not built on Windows.
 install_windows_packages() {
   local need id missing=0
   for need in jq:jqlang.jq shellcheck:koalaman.shellcheck; do
