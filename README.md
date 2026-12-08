@@ -24,7 +24,7 @@ distro. It runs on Linux, macOS and Windows and installs system packages with wh
 skipped elsewhere. Alpine (musl) is not supported.
 
 macOS and Windows are best effort: CI runs on Linux only and neither has been tried on a real
-machine. On Windows, run it in Git Bash (from Git for Windows). Native images are not set up there,
+machine. On Windows, run it and the `task` commands in Git Bash (from Git for Windows). Native images are not set up there,
 and on Windows on ARM kind and Tilt are left to you. On every system, install Node, Go, Docker, the
 GitHub CLI and Java yourself: the script checks them and says what is missing.
 

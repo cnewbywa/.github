@@ -298,11 +298,11 @@ install_windows_packages() {
     id=${need#*:} need=${need%:*}
     have "$need" && continue
     missing=1
-    if [[ $PKG == winget ]] && winget install --exact --id "$id" --silent \
+    if [[ $PKG == winget ]] && winget install --exact --id "$id" --source winget --silent \
       --accept-source-agreements --accept-package-agreements >/dev/null; then
-      did "$need (open a new terminal to find it)"
+      did "$need (open a new terminal before running setup again)"
     else
-      todo "install $need: winget install --exact --id $id"
+      todo "install $need: winget install --exact --id $id --source winget"
     fi
   done
   ((missing)) || ok "system packages (jq, shellcheck)"
@@ -558,7 +558,8 @@ clone_repos() {
     if [[ -d $dir/.git ]]; then
       ok "$repo"
     elif gh repo view "$OWNER/$repo" >/dev/null 2>&1; then
-      git clone --quiet "git@github.com:$OWNER/$repo.git" "$dir"
+      # LF on every system: Git for Windows would otherwise add CRs that break the scripts.
+      git clone --quiet -c core.autocrlf=false -c core.eol=lf "git@github.com:$OWNER/$repo.git" "$dir"
       did "cloned $repo"
     else
       missing+=("$repo")
