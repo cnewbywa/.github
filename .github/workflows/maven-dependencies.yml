@@ -22,14 +22,10 @@ jobs:
           java-version: "25"
           cache-jdk: true
           mvn-mirrors: google-maven-central:${{ env.MAVEN_MIRROR_URL }}:central
-      # Not setup-java's cache: that starts empty after any POM change. This one starts from the
-      # newest earlier one, so only what changed is downloaded.
-      - name: Cache the Maven repository
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.m2/repository
-          key: maven-repo-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
-          restore-keys: maven-repo-${{ runner.os }}-
+      # An input the action does not know is only a warning: Central would be used without notice.
+      - name: Check that the mirror is configured
+        run: grep -q google-maven-central ~/.m2/settings.xml
+      # No repository cache: this job may write, so it reuses no libraries from earlier runs.
       - name: Cache the Maven distribution
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

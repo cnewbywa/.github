@@ -69,8 +69,8 @@ jobs:
           context: repo
           file: ${{ inputs.dockerfile }}
           build-args: |
-            ${{ inputs.build-args }}
             MAVEN_MIRROR_URL=${{ env.MAVEN_MIRROR_URL }}
+            ${{ inputs.build-args }}
           load: true
           tags: check:local
       - name: Block critical vulnerabilities
@@ -106,8 +106,8 @@ jobs:
           context: repo
           file: ${{ inputs.dockerfile }}
           build-args: |
-            ${{ inputs.build-args }}
             MAVEN_MIRROR_URL=${{ env.MAVEN_MIRROR_URL }}
+            ${{ inputs.build-args }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}

@@ -43,6 +43,9 @@ jobs:
           server-id: github
           server-username: GITHUB_ACTOR
           server-password: GITHUB_TOKEN
+      # An input the action does not know is only a warning: Central would be used without notice.
+      - name: Check that the mirror is configured
+        run: grep -q google-maven-central ~/.m2/settings.xml
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         with:
           repo-token: ${{ github.token }}
