@@ -11,7 +11,7 @@ Both use Java 25, GraalVM native images, Keycloak, OpenFGA, React, Go and Kubern
 
 Shared repositories: [frontend](https://github.com/cnewbywa/frontend), [media-workers](https://github.com/cnewbywa/media-workers),
 [contracts](https://github.com/cnewbywa/contracts), [system-tests](https://github.com/cnewbywa/system-tests), [deploy](https://github.com/cnewbywa/deploy),
-[infra-aws](https://github.com/cnewbywa/infra-aws), [ai-skills](https://github.com/cnewbywa/ai-skills). This repository holds the shared
+[identity](https://github.com/cnewbywa/identity), [infra-aws](https://github.com/cnewbywa/infra-aws), [ai-skills](https://github.com/cnewbywa/ai-skills). This repository holds the shared
 Taskfiles, setup script, Git hooks, reusable workflows, templates and the ruleset script.
 
 Plans: [platform-plans](https://github.com/cnewbywa/platform-plans/blob/main/docs/plans/README.md).

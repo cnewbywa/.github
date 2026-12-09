@@ -1,10 +1,12 @@
-# Runs an implementation's stack from the deploy clone next to this repository.
+# Runs an implementation's stack from the deploy clone next to this repository. The identity platform
+# (Keycloak, Mailpit) comes from the identity clone and is started first; every app shares it.
 #   IMPL=micronaut (default) or spring; "task up -- core" starts one Compose profile.
 version: "3"
 
 vars:
   IMPL: '{{.IMPL | default "micronaut"}}'
   COMPOSE: 'docker compose -f "{{.TASKFILE_DIR}}/../../deploy/{{.IMPL}}/compose.yml"'
+  IDENTITY: 'docker compose -f "{{.TASKFILE_DIR}}/../../identity/compose.yml"'
 
 tasks:
   env:
@@ -12,6 +14,8 @@ tasks:
     preconditions:
       - sh: test -f "{{.TASKFILE_DIR}}/../../deploy/scripts/init-env.sh"
         msg: deploy/scripts/init-env.sh is missing; clone the deploy repository next to this one and pull the newest version
+      - sh: test -f "{{.TASKFILE_DIR}}/../../identity/compose.yml"
+        msg: identity/compose.yml is missing; clone the identity repository next to this one and pull the newest version
     cmds:
       - 'bash "{{.TASKFILE_DIR}}/../../deploy/scripts/init-env.sh" "{{.IMPL}}"'
 
@@ -21,12 +25,14 @@ tasks:
     env:
       COMPOSE_PROFILES: '{{.CLI_ARGS | default "core"}}'
     cmds:
+      # The profile is the app's: it must not decide whether Keycloak and Mailpit start.
+      - 'COMPOSE_PROFILES= {{.IDENTITY}} up --detach --wait --wait-timeout 300'
       - '{{.COMPOSE}} up --detach --pull always --remove-orphans'
       - curl -fsS --retry 30 --retry-delay 1 --retry-all-errors -m 3 -o /dev/null http://127.0.0.1:8080/health
       - echo "Up. http://127.0.0.1:8080/hello"
 
   down:
-    desc: Stop the stack
+    desc: 'Stop the stack (the identity platform keeps running; "task down" in identity stops it)'
     env:
       COMPOSE_PROFILES: "*"
     cmds:
