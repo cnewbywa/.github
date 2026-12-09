@@ -14,6 +14,8 @@ tasks:
     preconditions:
       - sh: test -f "{{.TASKFILE_DIR}}/../../deploy/scripts/init-env.sh"
         msg: deploy/scripts/init-env.sh is missing; clone the deploy repository next to this one and pull the newest version
+      - sh: test -f "{{.TASKFILE_DIR}}/../../identity/compose.yml"
+        msg: identity/compose.yml is missing; clone the identity repository next to this one and pull the newest version
     cmds:
       - 'bash "{{.TASKFILE_DIR}}/../../deploy/scripts/init-env.sh" "{{.IMPL}}"'
 
@@ -23,7 +25,8 @@ tasks:
     env:
       COMPOSE_PROFILES: '{{.CLI_ARGS | default "core"}}'
     cmds:
-      - '{{.IDENTITY}} up --detach --wait --wait-timeout 300'
+      # The profile is the app's: it must not decide whether Keycloak and Mailpit start.
+      - 'COMPOSE_PROFILES= {{.IDENTITY}} up --detach --wait --wait-timeout 300'
       - '{{.COMPOSE}} up --detach --pull always --remove-orphans'
       - curl -fsS --retry 30 --retry-delay 1 --retry-all-errors -m 3 -o /dev/null http://127.0.0.1:8080/health
       - echo "Up. http://127.0.0.1:8080/hello"
