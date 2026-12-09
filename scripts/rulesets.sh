@@ -7,7 +7,7 @@ OWNER=${OWNER:-cnewbywa}
 NAME=default-branch
 # An explicit list: platform-plans is a mirror that is pushed to directly.
 REPOS=(.github micronaut-platform spring-platform frontend media-workers
-  contracts system-tests deploy infra-aws ai-skills)
+  contracts system-tests deploy identity infra-aws ai-skills)
 
 # Required status check names per repository, one per line. Keep in step with the
 # job names in each repository's CI workflow; a repository without any is skipped.
@@ -18,6 +18,7 @@ declare -A CHECKS=(
   [system-tests]=$'repo / checks\ne2e\nsonar / analyze\ncodeql / analyze (javascript-typescript)\ncodeql / analyze (actions)\ndependency-review / review\ntitle / check'
   [ai-skills]=$'repo / checks\nskills\nsonar / analyze\ncodeql / analyze (python)\ncodeql / analyze (actions)\ndependency-review / review\ntitle / check'
   [deploy]=$'repo / checks\nvalidate\ncodeql / analyze (actions)\ntitle / check'
+  [identity]=$'repo / checks\nvalidate\ncodeql / analyze (actions)\ntitle / check'
   [frontend]=$'repo / checks\ncodeql / analyze (actions)\ndependency-review / review\ntitle / check'
   [media-workers]=$'repo / checks\ncodeql / analyze (actions)\ndependency-review / review\ntitle / check'
   [spring-platform]=$'repo / checks\ncodeql / analyze (actions)\ndependency-review / review\ntitle / check'

@@ -1,10 +1,12 @@
-# Runs an implementation's stack from the deploy clone next to this repository.
+# Runs an implementation's stack from the deploy clone next to this repository. The identity platform
+# (Keycloak, Mailpit) comes from the identity clone and is started first; every app shares it.
 #   IMPL=micronaut (default) or spring; "task up -- core" starts one Compose profile.
 version: "3"
 
 vars:
   IMPL: '{{.IMPL | default "micronaut"}}'
   COMPOSE: 'docker compose -f "{{.TASKFILE_DIR}}/../../deploy/{{.IMPL}}/compose.yml"'
+  IDENTITY: 'docker compose -f "{{.TASKFILE_DIR}}/../../identity/compose.yml"'
 
 tasks:
   env:
@@ -21,12 +23,13 @@ tasks:
     env:
       COMPOSE_PROFILES: '{{.CLI_ARGS | default "core"}}'
     cmds:
+      - '{{.IDENTITY}} up --detach --wait --wait-timeout 300'
       - '{{.COMPOSE}} up --detach --pull always --remove-orphans'
       - curl -fsS --retry 30 --retry-delay 1 --retry-all-errors -m 3 -o /dev/null http://127.0.0.1:8080/health
       - echo "Up. http://127.0.0.1:8080/hello"
 
   down:
-    desc: Stop the stack
+    desc: 'Stop the stack (the identity platform keeps running; "task down" in identity stops it)'
     env:
       COMPOSE_PROFILES: "*"
     cmds:

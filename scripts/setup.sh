@@ -47,7 +47,7 @@ done
 
 OWNER=${OWNER:-cnewbywa}
 REPOS=(.github micronaut-platform spring-platform frontend media-workers
-  contracts system-tests deploy infra-aws ai-skills)
+  contracts system-tests deploy identity infra-aws ai-skills)
 REPOS_DIR=${REPOS_DIR:-$HOME/code/repositories}
 BIN_DIR=$HOME/.local/bin
 SSH_KEY=${SSH_KEY:-$HOME/.ssh/id_ed25519}
