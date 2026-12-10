@@ -13,7 +13,7 @@ REPOS=(.github micronaut-platform spring-platform frontend media-workers
 # job names in each repository's CI workflow; a repository without any is skipped.
 declare -A CHECKS=(
   [.github]=$'lint\ncodeql / analyze (actions)\ndependency-review / review\nsonar / analyze\ntitle / check'
-  [micronaut-platform]=$'repo / checks\ntest / test\ncodeql / analyze (java-kotlin)\ncodeql / analyze (actions)\ndependency-review / review\ntitle / check'
+  [micronaut-platform]=$'repo / checks\nscripts\ntest / test\ncodeql / analyze (java-kotlin)\ncodeql / analyze (actions)\ndependency-review / review\ntitle / check'
   [contracts]=$'repo / checks\ntest / test\nsonar / analyze\ncodeql / analyze (javascript-typescript)\ncodeql / analyze (actions)\ndependency-review / review\ntitle / check'
   [system-tests]=$'repo / checks\ne2e\nsonar / analyze\ncodeql / analyze (javascript-typescript)\ncodeql / analyze (actions)\ndependency-review / review\ntitle / check'
   [ai-skills]=$'repo / checks\nskills\nsonar / analyze\ncodeql / analyze (python)\ncodeql / analyze (actions)\ndependency-review / review\ntitle / check'
