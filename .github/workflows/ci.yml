@@ -18,6 +18,7 @@ jobs:
       - run: actionlint
       - run: shellcheck --severity=warning scripts/*.sh
       - run: scripts/test-setup.sh
+      - run: scripts/test-mvn-retry.sh
       # setup.sh must also run on the bash that macOS ships. That version is final, so the pin is too.
       - name: Test setup.sh with bash 3.2
         run: >-

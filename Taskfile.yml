@@ -17,3 +17,4 @@ tasks:
       - actionlint
       - shellcheck --severity=warning scripts/*.sh
       - bash scripts/test-setup.sh
+      - bash scripts/test-mvn-retry.sh
