@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests the retry script (scripts/mvn-retry.sh, which the image Dockerfiles carry a copy of): it tries
-# again after a failed download and only then.
+# again after a failed download that may work the next time, and only then.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -8,12 +8,11 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 failures=0
 
-check() {
-  local what=$1 expected=$2 got=$3
-  if [[ $got == "$expected" ]]; then
-    echo "ok   $what"
+check() { # <what> <expected> <got>
+  if [[ $3 == "$2" ]]; then
+    echo "ok   $1"
   else
-    echo "FAIL $what: expected '$expected', got '$got'"
+    echo "FAIL $1: expected '$2', got '$3'"
     failures=$((failures + 1))
   fi
 }
@@ -23,8 +22,6 @@ check() {
 extract() { sed -n "/<<'EOF'/,/^EOF\$/p" "$1" | sed '1d;$d'; }
 extract docker/java-jvm.Dockerfile >"$tmp/jvm"
 extract docker/java-native.Dockerfile >"$tmp/native"
-check "the JVM Dockerfile carries the script" yes "$([[ -s $tmp/jvm ]] && echo yes || echo no)"
-check "the native Dockerfile carries the script" yes "$([[ -s $tmp/native ]] && echo yes || echo no)"
 check "the JVM Dockerfile's copy is the script" yes "$(cmp -s "$tmp/jvm" scripts/mvn-retry.sh && echo yes || echo no)"
 check "the native Dockerfile's copy is the script" yes "$(cmp -s "$tmp/native" scripts/mvn-retry.sh && echo yes || echo no)"
 mkdir "$tmp/bin"
@@ -36,15 +33,15 @@ cat >"$tmp/bin/sleep" <<'F'
 #!/usr/bin/env bash
 echo "$1" >>"$FAKE_WAITS"
 F
-# A stand-in for Maven. The plan has one "<exit status>|<output>" line per run, the last one
-# repeating. It writes down the arguments of each run.
+# A stand-in for Maven and for task. The plan has one "<exit status>|<output>" line per run, the last
+# one repeating (\n in the output is a line break). It writes down the arguments and MAVEN_ARGS of each run.
 cat >"$tmp/bin/mvnw" <<'F'
 #!/usr/bin/env bash
 runs=$(($(wc -l <"$FAKE_RUNS") + 1))
-echo "$*" >>"$FAKE_RUNS"
+echo "$*|${MAVEN_ARGS:-}" >>"$FAKE_RUNS"
 line=$(sed -n "${runs}p" "$FAKE_PLAN")
 [[ -n $line ]] || line=$(tail -n 1 "$FAKE_PLAN")
-echo "${line#*|}"
+printf '%b\n' "${line#*|}"
 exit "${line%%|*}"
 F
 cp "$tmp/bin/mvnw" "$tmp/bin/task"
@@ -64,38 +61,48 @@ run() {
 
 check "a build that works runs once" "0 1" "$(run '0|BUILD SUCCESS')"
 
-# One sample of every kind of failed download the script knows, as Maven or the wrapper print it.
-samples=(
-  '[ERROR] Failed to execute goal on project x: Could not transfer artifact a:b:pom:1 from/to central'
-  '[ERROR] Could not resolve: status code: 429, reason phrase: Too Many Requests (429)'
-  '[ERROR] Failed: status code: 503, reason phrase: Service Unavailable (503)'
-  '[ERROR] Too Many Requests'
-  '[ERROR] Connection reset'
-  '[ERROR] Connect timed out: Connection timed out'
-  '[ERROR] Read timed out'
-  '[ERROR] Premature end of Content-Length delimited message body'
-  '[ERROR] repo.maven.apache.org: UnknownHostException'
+# Failed transfers that may work the next time, as Maven or the wrapper print them.
+central='from/to central (https://repo.maven.apache.org/maven2)'
+again=(
+  "[ERROR] Failed to execute goal: Could not transfer artifact a:b:pom:1 $central: status code: 429, reason phrase: Too Many Requests (429)"
+  "[ERROR] Could not transfer artifact a:b:jar:1 $central: status code: 503, reason phrase: Service Unavailable (503)"
+  "[ERROR] Could not transfer artifact a:b:jar:1 $central: Connect to repo.maven.apache.org:443 failed: Connect timed out"
+  "[ERROR] Could not transfer artifact a:b:jar:1 $central: Read timed out"
+  "[ERROR] Could not transfer artifact a:b:jar:1 $central: Transfer failed: Connection reset"
+  "[ERROR] Could not transfer metadata a:b/maven-metadata.xml $central: Premature end of Content-Length delimited message body"
+  "[ERROR] Could not transfer artifact a:b:jar:1 $central: repo.maven.apache.org: Name or service not known"
   'curl: Failed to fetch https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.2/apache-maven-3.10.2-bin.zip'
+  'wget: Failed to fetch https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.2/apache-maven-3.10.2-bin.zip'
 )
-for message in "${samples[@]}"; do
-  check "tries again after: ${message:0:60}" "0 2" "$(run "1|$message" '0|BUILD SUCCESS')"
+for message in "${again[@]}"; do
+  check "tries again after: ${message:0:70}" "0 2" "$(run "1|$message" '0|BUILD SUCCESS')"
 done
 
-check "a compile error fails at once, with its own exit status" "3 1" "$(run '3|[ERROR] COMPILATION ERROR')"
+# Failures that a second try would not change.
+no_use=(
+  "[ERROR] Could not transfer artifact a:b:jar:1 $central: status code: 401, reason phrase: Unauthorized (401)"
+  "[ERROR] Could not transfer artifact a:b:jar:1 $central: status code: 403, reason phrase: Forbidden (403)"
+  "[ERROR] Could not transfer artifact a:b:jar:1 $central: status code: 404, reason phrase: Not Found (404)"
+  '[ERROR] Tests run: 1, Failures: 0, Errors: 1 - SocketTimeoutException: Read timed out'
+  '[ERROR] Connection reset by a test'
+  '[ERROR] COMPILATION ERROR'
+)
+for message in "${no_use[@]}"; do
+  check "fails at once: ${message:0:70}" "1 1" "$(run "1|$message")"
+done
+check "its own exit status is kept" "3 1" "$(run '3|[ERROR] COMPILATION ERROR')"
 check "a warning about a download does not make a failed build repeat" "1 1" \
-  "$(run '1|[WARNING] Could not transfer metadata a:b from/to mirror
-[ERROR] COMPILATION ERROR')"
+  "$(run '1|[WARNING] Could not transfer metadata a:b from/to mirror\n[ERROR] COMPILATION ERROR')"
 check "a download that fails and then a compile error stops at the compile error" "1 2" \
-  "$(run '1|[ERROR] Could not transfer artifact a:b:jar:1' '1|[ERROR] COMPILATION ERROR')"
-check "a download that never works gives up after six tries" "1 6" \
-  "$(run '1|[ERROR] Could not transfer artifact a:b:jar:1')"
-check "its exit status is kept" "2 6" "$(run '2|[ERROR] Could not transfer artifact a:b:jar:1')"
+  "$(run "1|[ERROR] Could not transfer artifact a:b:jar:1 $central: status code: 429" '1|[ERROR] COMPILATION ERROR')"
+check "a mix of a download that cannot work and one that can is tried again" "0 2" \
+  "$(run "1|[ERROR] Could not transfer artifact a:b:jar:1 $central: status code: 404\n[ERROR] Could not transfer artifact c:d:jar:1 $central: status code: 429" '0|BUILD SUCCESS')"
 
+never="[ERROR] Could not transfer artifact a:b:jar:1 $central: status code: 429"
+check "a download that never works gives up after six tries" "1 6" "$(run "1|$never")"
+check "its exit status is kept then too" "2 6" "$(run "2|$never")"
 check "the first try is plain and the later ones ask Maven to try failed downloads again" \
-  "build|build -U|build -U|build -U|build -U|build -U" "$(paste -sd'|' "$tmp/runs")"
-COMMAND=task run '1|[ERROR] Could not transfer artifact a:b:jar:1' >/dev/null
-check "another command is run as it was, every time" "build|build|build|build|build|build" "$(paste -sd'|' "$tmp/runs")"
-unset COMMAND
+  "build||build|-U |build|-U |build|-U |build|-U |build|-U " "$(paste -sd'|' "$tmp/runs")"
 waits_ok=yes
 n=0
 while read -r wait; do
@@ -103,6 +110,11 @@ while read -r wait; do
   [[ $wait -ge $((n * 30)) && $wait -lt $((n * 30 + 30)) ]] || waits_ok=no
 done <"$tmp/waits"
 check "five waits, growing by thirty seconds with some chance added" "yes 5" "$waits_ok $(wc -l <"$tmp/waits" | tr -d ' ')"
+
+for command in task "$tmp/bin/mvnw"; do
+  COMMAND=$command run "1|$never" >/dev/null
+  check "$(basename "$command") gets -U in MAVEN_ARGS from the second try on" "build||build|-U " "$(paste -sd'|' "$tmp/runs" | cut -d'|' -f1-4)"
+done
 
 if [[ $failures -gt 0 ]]; then
   echo "$failures check(s) failed" >&2
