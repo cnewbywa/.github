@@ -6,25 +6,29 @@ ARG SERVICE
 RUN apt-get update && apt-get install -y --no-install-recommends unzip && rm -rf /var/lib/apt/lists/*
 # Maven Central downloads fail now and then (and answer 429 to builds that start together): the
 # wrapper's Maven and every dependency are fetched through a script that tries again after a failed
-# download.
+# download. (The heredoc needs BuildKit, which every supported Docker has.)
 RUN cat > /usr/local/bin/mvn-retry <<'EOF' && chmod +x /usr/local/bin/mvn-retry
 #!/usr/bin/env bash
 # Runs a Maven command again after a failed download, and only then: a compile or test failure fails
 # at once. Maven Central answers 429 now and then, mostly when many builds start together, so the
-# waits grow and differ from build to build.
+# waits grow and differ from build to build. From the second try on, Maven is told to retry what it
+# has noted as failed (-U).
 set -uo pipefail
 log=$(mktemp)
+update=()
 for attempt in 1 2 3 4 5 6; do
-  "$@" 2>&1 | tee "$log"
+  "$@" ${update[@]+"${update[@]}"} 2>&1 | tee "$log"
   status=${PIPESTATUS[0]}
   if [[ $status -eq 0 ]]; then
     exit 0
   fi
-  grep -qE 'Could not transfer|Failed to fetch|status code: 429|Too Many Requests|Connection (reset|timed out)|Read timed out|Premature end of Content-Length|UnknownHostException' "$log" || exit "$status"
+  # Only the errors that ended the build count, not a warning about a mirror that was tried first.
+  grep -qE '^\[ERROR\].*(Could not transfer|status code: (429|5[0-9][0-9])|Too Many Requests|Connection (reset|timed out)|Read timed out|Premature end of Content-Length|UnknownHostException)|^curl: Failed to fetch' "$log" || exit "$status"
   if [[ $attempt -lt 6 ]]; then
-    wait=$((attempt * ${MVN_RETRY_PAUSE:-30} + RANDOM % ${MVN_RETRY_PAUSE:-30}))
-    echo "mvn-retry: a download failed (attempt $attempt of 6); trying again in ${wait}s" >&2
-    sleep "$wait"
+    delay=$((attempt * 30 + RANDOM % 30))
+    echo "mvn-retry: a download failed (attempt $attempt of 6); trying again in ${delay}s" >&2
+    sleep "$delay"
+    update=(-U)
   fi
 done
 exit "$status"
