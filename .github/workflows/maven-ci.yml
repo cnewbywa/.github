@@ -27,8 +27,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: cnewbywa/.github
-          # The shared files of the revision that this workflow is, not of whatever main is now.
-          ref: ${{ github.job_workflow_sha }}
           path: .github
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0

@@ -48,6 +48,8 @@ jobs:
         run: ci-scripts/scripts/mvn-retry.sh ./mvnw -B -ntp -pl "$MODULES" -am dependency:go-offline
         env:
           MODULES: ${{ inputs.modules }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ github.token }}
       # Upload only once every module has built.
       - run: ./mvnw -B -ntp -DdeployAtEnd=true -pl "$MODULES" deploy
         env:
