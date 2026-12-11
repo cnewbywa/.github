@@ -59,7 +59,8 @@ one the jobs say so and do nothing. The token uses your Claude subscription's li
 - `system-tests.yml`: a pull request job of an app repository (`build: services` or `build: frontend`). It builds the
   pull request's images, starts the stack of `deploy` with them (everything else is the latest published image) and runs
   the smoke set of `system-tests`. A change that must land together with a change in `system-tests` or `deploy`
-  fails until that one is merged.
+  fails until that one is merged (the clones of `deploy`, `identity` and `system-tests` follow `main`, on purpose).
+  Call it from a `pull_request` trigger, never `pull_request_target`.
 
 Keep this clone next to the others, in a folder named `.github`.
 
