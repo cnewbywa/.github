@@ -19,11 +19,13 @@ permissions:
   contents: read
 jobs:
   smoke:
+    # Not for pull_request_target or a push: those would run a pull request's code with more rights.
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-26.04
     timeout-minutes: 40
     # A newer push to the same pull request makes this run pointless.
     concurrency:
-      group: system-tests-${{ github.repository }}-${{ github.ref }}
+      group: system-tests-${{ github.repository }}-${{ github.ref }}-${{ inputs.build }}-${{ inputs.implementation }}
       cancel-in-progress: true
     env:
       IMPL: ${{ inputs.implementation }}
@@ -53,53 +55,20 @@ jobs:
           repository: cnewbywa/system-tests
           path: system-tests
           persist-credentials: false
-      # A tag that the stack's Compose file reads (<SERVICE>_TAG, FRONTEND_TAG): it starts the image
-      # that is here instead of pulling the published one.
+      # Tags that the stack's Compose file reads (<SERVICE>_TAG, FRONTEND_TAG): they start the images
+      # that are here instead of pulling the published ones.
       - name: Build the pull request's images
         env:
           BUILD: ${{ inputs.build }}
-        run: |
-          case "$BUILD" in
-            services)
-              [[ -d app/services ]] || { echo "no services/ folder in the repository" >&2; exit 1; }
-              for dir in app/services/*/; do
-                service=$(basename "$dir")
-                [[ $service =~ ^[a-z][a-z0-9-]*$ ]] || { echo "not a service name: $service" >&2; exit 1; }
-                docker build -f .github/docker/java-jvm.Dockerfile --build-arg "SERVICE=$service" \
-                  -t "ghcr.io/cnewbywa/$IMPL/$service:pr-check" app
-                echo "ghcr.io/cnewbywa/$IMPL/$service:pr-check" >> "$RUNNER_TEMP/built-images"
-                echo "$(echo "$service" | tr 'a-z-' 'A-Z_')_TAG=pr-check" >> "$GITHUB_ENV"
-              done
-              ;;
-            frontend)
-              docker build -f .github/docker/nginx.Dockerfile -t ghcr.io/cnewbywa/frontend:pr-check app
-              echo "ghcr.io/cnewbywa/frontend:pr-check" >> "$RUNNER_TEMP/built-images"
-              echo "FRONTEND_TAG=pr-check" >> "$GITHUB_ENV"
-              ;;
-            *)
-              echo "unknown build: $BUILD" >&2
-              exit 1
-              ;;
-          esac
+        run: .github/scripts/build-pr-images.sh "$BUILD" "$IMPL" app "$GITHUB_ENV" "$RUNNER_TEMP/built-images"
       # As "task up" does, but without pulling: that would replace the images built above.
       - name: Start the stack
         run: |
           bash deploy/scripts/init-env.sh "$IMPL"
           COMPOSE_PROFILES='' docker compose -f identity/compose.yml up --detach --wait --wait-timeout 300
           COMPOSE_PROFILES=core docker compose -f "deploy/$IMPL/compose.yml" up --detach --pull missing --remove-orphans --wait --wait-timeout 300
-      # A tag that Compose does not read would leave the published image in the stack, and the job
-      # would pass without testing the pull request. An image the stack has no service for (a new
-      # service) is not started, and that is fine.
       - name: Check that the stack uses the pull request's images
-        run: |
-          wanted=$(COMPOSE_PROFILES='*' docker compose -f "deploy/$IMPL/compose.yml" config --images)
-          while read -r image; do
-            used=$(grep -F "${image%:*}:" <<<"$wanted" || true)
-            if [[ -n $used && $used != "$image" ]]; then
-              echo "the stack uses $used, not $image" >&2
-              exit 1
-            fi
-          done < "$RUNNER_TEMP/built-images"
+        run: .github/scripts/check-pr-images.sh "$IMPL" deploy "$RUNNER_TEMP/built-images"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
@@ -111,15 +80,16 @@ jobs:
       - name: Run the smoke set
         run: pnpm exec playwright test --grep @smoke
         working-directory: system-tests
-      - if: failure()
+      - if: failure() || cancelled()
         run: COMPOSE_PROFILES='*' docker compose -f "deploy/$IMPL/compose.yml" logs --no-color || true
-      - if: failure()
+      - if: failure() || cancelled()
         run: COMPOSE_PROFILES='*' docker compose -f identity/compose.yml logs --no-color || true
-      - if: ${{ !cancelled() }}
+      # Only after a failure: traces and videos show what the test users typed.
+      - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report-${{ inputs.build }}
+          name: playwright-report-${{ inputs.implementation }}-${{ inputs.build }}
           path: |
             system-tests/playwright-report
             system-tests/test-results
-          retention-days: 14
+          retention-days: 7

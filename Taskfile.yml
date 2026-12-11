@@ -18,3 +18,4 @@ tasks:
       - shellcheck --severity=warning scripts/*.sh
       - bash scripts/test-setup.sh
       - bash scripts/test-mvn-retry.sh
+      - bash scripts/test-pr-images.sh
