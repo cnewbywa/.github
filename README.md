@@ -56,6 +56,10 @@ one the jobs say so and do nothing. The token uses your Claude subscription's li
 - `Taskfile.yml`: include `../.github/taskfiles/common.yml` (plus `maven.yml` and `stack.yml` as needed) with `flatten: true`.
 - `lefthook.yml`: `extends: [../.github/lefthook/common.yml]`.
 - Workflows: `uses: cnewbywa/.github/.github/workflows/<name>.yml@main`.
+- `system-tests.yml`: a pull request job of an app repository (`build: services` or `build: frontend`). It builds the
+  pull request's images, starts the stack of `deploy` with them (everything else is the latest published image) and runs
+  the smoke set of `system-tests`. A change that must land together with a change in `system-tests` or `deploy`
+  fails until that one is merged.
 
 Keep this clone next to the others, in a folder named `.github`.
 
