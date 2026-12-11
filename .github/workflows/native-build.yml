@@ -23,6 +23,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: cnewbywa/.github
+          ref: ci/retry-maven-downloads-in-workflows
           path: .github
           persist-credentials: false
       - uses: graalvm/setup-graalvm@aa9f8f0403ea5923f3136e7d965d41f98c28ac37 # v1.6.11
@@ -74,6 +75,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: cnewbywa/.github
+          ref: ci/retry-maven-downloads-in-workflows
           path: .github
           persist-credentials: false
       - name: Build and smoke-test every service image
