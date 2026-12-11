@@ -1,0 +1,95 @@
+name: System tests
+# The smoke set from system-tests against a stack that has the pull request's changes. Everything
+# the pull request does not change is the latest published image. Called from the pull request
+# workflow of an app repository.
+on:
+  workflow_call:
+    inputs:
+      build:
+        description: >-
+          What the pull request changes: "services" (every service below services/, built as a JVM
+          image) or "frontend" (the nginx image)
+        type: string
+        required: true
+      implementation:
+        description: The implementation's folder in deploy, and its image prefix
+        type: string
+        default: micronaut
+permissions:
+  contents: read
+jobs:
+  smoke:
+    # Not for pull_request_target or a push: those would run a pull request's code with more rights.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    # A newer push to the same pull request makes this run pointless.
+    concurrency:
+      group: system-tests-${{ github.repository }}-${{ github.ref }}-${{ inputs.build }}-${{ inputs.implementation }}
+      cancel-in-progress: true
+    env:
+      IMPL: ${{ inputs.implementation }}
+    steps:
+      # Next to each other, as system-tests and the scripts of deploy expect them.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: app
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: cnewbywa/.github
+          path: .github
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: cnewbywa/deploy
+          path: deploy
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: cnewbywa/identity
+          path: identity
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: cnewbywa/system-tests
+          path: system-tests
+          persist-credentials: false
+      # Tags that the stack's Compose file reads (<SERVICE>_TAG, FRONTEND_TAG): they start the images
+      # that are here instead of pulling the published ones.
+      - name: Build the pull request's images
+        env:
+          BUILD: ${{ inputs.build }}
+        run: .github/scripts/build-pr-images.sh "$BUILD" "$IMPL" app "$GITHUB_ENV" "$RUNNER_TEMP/built-images"
+      # As "task up" does, but without pulling: that would replace the images built above.
+      - name: Start the stack
+        run: |
+          bash deploy/scripts/init-env.sh "$IMPL"
+          COMPOSE_PROFILES='' docker compose -f identity/compose.yml up --detach --wait --wait-timeout 300
+          COMPOSE_PROFILES=core docker compose -f "deploy/$IMPL/compose.yml" up --detach --pull missing --remove-orphans --wait --wait-timeout 300
+      - name: Check that the stack uses the pull request's images
+        run: .github/scripts/check-pr-images.sh "$IMPL" deploy "$RUNNER_TEMP/built-images"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      # pnpm's own install script puts its native binary in place; without it pnpm fails.
+      - run: npm install --global pnpm@12.26.0 # NOSONAR
+      - run: pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps
+        working-directory: system-tests
+      - name: Run the smoke set
+        run: pnpm exec playwright test --grep @smoke
+        working-directory: system-tests
+      - if: failure() || cancelled()
+        run: COMPOSE_PROFILES='*' docker compose -f "deploy/$IMPL/compose.yml" logs --no-color || true
+      - if: failure() || cancelled()
+        run: COMPOSE_PROFILES='*' docker compose -f identity/compose.yml logs --no-color || true
+      # Only after a failure: traces and videos show what the test users typed.
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-${{ inputs.implementation }}-${{ inputs.build }}
+          path: |
+            system-tests/playwright-report
+            system-tests/test-results
+          retention-days: 7
