@@ -44,7 +44,10 @@ jobs:
       # Maven Central downloads fail now and then (and answer 429): fetch Maven and the dependencies
       # first, with retries. The upload below is not tried again: a release version cannot be
       # uploaded twice.
+      # Only a head start: when it fails (for example a dependency that needs a token), the upload
+      # below does what it did before.
       - name: Fetch Maven and the dependencies
+        continue-on-error: true
         run: ci-scripts/scripts/mvn-retry.sh ./mvnw -B -ntp -pl "$MODULES" -am dependency:go-offline
         env:
           MODULES: ${{ inputs.modules }}
