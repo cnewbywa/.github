@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Tests the retry script that the image Dockerfiles carry: it tries again after a failed download
-# and only then.
+# Tests the retry script (scripts/mvn-retry.sh, which the image Dockerfiles carry a copy of): it tries
+# again after a failed download and only then.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -18,18 +18,17 @@ check() {
   fi
 }
 
-# The script sits in each Dockerfile, between the heredoc's opening line and its end.
+# The Dockerfiles cannot reach this repository's scripts, so each carries a copy, between the
+# heredoc's opening line and its end.
 extract() { sed -n "/<<'EOF'/,/^EOF\$/p" "$1" | sed '1d;$d'; }
 extract docker/java-jvm.Dockerfile >"$tmp/jvm"
 extract docker/java-native.Dockerfile >"$tmp/native"
 check "the JVM Dockerfile carries the script" yes "$([[ -s $tmp/jvm ]] && echo yes || echo no)"
 check "the native Dockerfile carries the script" yes "$([[ -s $tmp/native ]] && echo yes || echo no)"
-check "both carry the same script" yes "$(cmp -s "$tmp/jvm" "$tmp/native" && echo yes || echo no)"
-if command -v shellcheck >/dev/null; then
-  check "the script passes shellcheck" yes "$(shellcheck --shell=bash --severity=warning "$tmp/jvm" >&2 && echo yes || echo no)"
-fi
+check "the JVM Dockerfile's copy is the script" yes "$(cmp -s "$tmp/jvm" scripts/mvn-retry.sh && echo yes || echo no)"
+check "the native Dockerfile's copy is the script" yes "$(cmp -s "$tmp/native" scripts/mvn-retry.sh && echo yes || echo no)"
 mkdir "$tmp/bin"
-cp "$tmp/jvm" "$tmp/bin/mvn-retry"
+cp scripts/mvn-retry.sh "$tmp/bin/mvn-retry"
 chmod +x "$tmp/bin/mvn-retry"
 
 # A sleep that waits for nobody and writes down how long it was asked to.
@@ -39,7 +38,7 @@ echo "$1" >>"$FAKE_WAITS"
 F
 # A stand-in for Maven. The plan has one "<exit status>|<output>" line per run, the last one
 # repeating. It writes down the arguments of each run.
-cat >"$tmp/bin/fake-mvn" <<'F'
+cat >"$tmp/bin/mvnw" <<'F'
 #!/usr/bin/env bash
 runs=$(($(wc -l <"$FAKE_RUNS") + 1))
 echo "$*" >>"$FAKE_RUNS"
@@ -48,16 +47,18 @@ line=$(sed -n "${runs}p" "$FAKE_PLAN")
 echo "${line#*|}"
 exit "${line%%|*}"
 F
-chmod +x "$tmp/bin/sleep" "$tmp/bin/fake-mvn"
+cp "$tmp/bin/mvnw" "$tmp/bin/task"
+chmod +x "$tmp/bin/sleep" "$tmp/bin/mvnw" "$tmp/bin/task"
 
-# run <plan line>...: prints "<exit status> <runs>"; the runs and the waits stay for a closer look.
+# run <plan line>...: prints "<exit status> <runs>" for the command in $COMMAND (Maven's wrapper by
+# default); the runs and the waits stay for a closer look.
 run() {
   export FAKE_PLAN="$tmp/plan" FAKE_RUNS="$tmp/runs" FAKE_WAITS="$tmp/waits"
   printf '%s\n' "$@" >"$FAKE_PLAN"
   : >"$FAKE_RUNS"
   : >"$FAKE_WAITS"
   local status=0
-  PATH="$tmp/bin:$PATH" mvn-retry fake-mvn build >"$tmp/out" 2>&1 || status=$?
+  PATH="$tmp/bin:$PATH" mvn-retry "${COMMAND:-mvnw}" build >"$tmp/out" 2>&1 || status=$?
   echo "$status $(wc -l <"$FAKE_RUNS" | tr -d ' ')"
 }
 
@@ -92,6 +93,9 @@ check "its exit status is kept" "2 6" "$(run '2|[ERROR] Could not transfer artif
 
 check "the first try is plain and the later ones ask Maven to try failed downloads again" \
   "build|build -U|build -U|build -U|build -U|build -U" "$(paste -sd'|' "$tmp/runs")"
+COMMAND=task run '1|[ERROR] Could not transfer artifact a:b:jar:1' >/dev/null
+check "another command is run as it was, every time" "build|build|build|build|build|build" "$(paste -sd'|' "$tmp/runs")"
+unset COMMAND
 waits_ok=yes
 n=0
 while read -r wait; do

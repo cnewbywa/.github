@@ -22,6 +22,12 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
+      # The shared scripts, away from the repository's own files.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: cnewbywa/.github
+          path: ci-scripts
+          persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: liberica
@@ -35,10 +41,14 @@ jobs:
         with:
           path: ~/.m2/wrapper/dists
           key: maven-wrapper-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/maven-wrapper.properties') }}
-      # Maven Central downloads fail now and then; one failure should not fail the job.
-      - name: Fetch Maven
-        run: for i in 1 2 3 4 5; do ./mvnw -B -ntp -q --version && exit 0; sleep $((i * 10)); done; exit 1
-      # Upload only once every module has built: a release version cannot be uploaded twice.
+      # Maven Central downloads fail now and then (and answer 429): fetch Maven and the dependencies
+      # first, with retries. The upload below is not tried again: a release version cannot be
+      # uploaded twice.
+      - name: Fetch Maven and the dependencies
+        run: ci-scripts/scripts/mvn-retry.sh ./mvnw -B -ntp -pl "$MODULES" -am dependency:go-offline
+        env:
+          MODULES: ${{ inputs.modules }}
+      # Upload only once every module has built.
       - run: ./mvnw -B -ntp -DdeployAtEnd=true -pl "$MODULES" deploy
         env:
           MODULES: ${{ inputs.modules }}
