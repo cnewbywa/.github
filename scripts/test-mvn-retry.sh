@@ -4,6 +4,8 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+# Nothing of the developer's own may change what the script does.
+unset MAVEN_ARGS
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 failures=0
@@ -22,6 +24,8 @@ check() { # <what> <expected> <got>
 extract() { sed -n "/<<'EOF'/,/^EOF\$/p" "$1" | sed '1d;$d'; }
 extract docker/java-jvm.Dockerfile >"$tmp/jvm"
 extract docker/java-native.Dockerfile >"$tmp/native"
+check "the JVM Dockerfile has a copy" yes "$([[ -s $tmp/jvm ]] && echo yes || echo no)"
+check "the native Dockerfile has a copy" yes "$([[ -s $tmp/native ]] && echo yes || echo no)"
 check "the JVM Dockerfile's copy is the script" yes "$(cmp -s "$tmp/jvm" scripts/mvn-retry.sh && echo yes || echo no)"
 check "the native Dockerfile's copy is the script" yes "$(cmp -s "$tmp/native" scripts/mvn-retry.sh && echo yes || echo no)"
 mkdir "$tmp/bin"
@@ -66,6 +70,8 @@ central='from/to central (https://repo.maven.apache.org/maven2)'
 again=(
   "[ERROR] Failed to execute goal: Could not transfer artifact a:b:pom:1 $central: status code: 429, reason phrase: Too Many Requests (429)"
   "[ERROR] Could not transfer artifact a:b:jar:1 $central: status code: 503, reason phrase: Service Unavailable (503)"
+  "[ERROR] Could not transfer artifact a:b:jar:1 $central: status code: 408, reason phrase: Request Timeout (408)"
+  "[test] [ERROR] Could not transfer artifact a:b:jar:1 $central: status code: 429, reason phrase: Too Many Requests (429)"
   "[ERROR] Could not transfer artifact a:b:jar:1 $central: Connect to repo.maven.apache.org:443 failed: Connect timed out"
   "[ERROR] Could not transfer artifact a:b:jar:1 $central: Read timed out"
   "[ERROR] Could not transfer artifact a:b:jar:1 $central: Transfer failed: Connection reset"
@@ -90,6 +96,13 @@ no_use=(
 for message in "${no_use[@]}"; do
   check "fails at once: ${message:0:70}" "1 1" "$(run "1|$message")"
 done
+# The edges of the 4xx that fail at once: a table of status codes and what is done with them.
+for code in 400 401 402 403 404 405 407 409 410 428 430 451 499; do
+  check "status $code fails at once" "1 1" "$(run "1|[ERROR] Could not transfer artifact a:b:jar:1 $central: status code: $code")"
+done
+for code in 408 429 500 502 503 504 599; do
+  check "status $code is tried again" "0 2" "$(run "1|[ERROR] Could not transfer artifact a:b:jar:1 $central: status code: $code" '0|BUILD SUCCESS')"
+done
 check "its own exit status is kept" "3 1" "$(run '3|[ERROR] COMPILATION ERROR')"
 check "a warning about a download does not make a failed build repeat" "1 1" \
   "$(run '1|[WARNING] Could not transfer metadata a:b from/to mirror\n[ERROR] COMPILATION ERROR')"
@@ -109,7 +122,13 @@ while read -r wait; do
   n=$((n + 1))
   [[ $wait -ge $((n * 30)) && $wait -lt $((n * 30 + 30)) ]] || waits_ok=no
 done <"$tmp/waits"
-check "five waits, growing by thirty seconds with some chance added" "yes 5" "$waits_ok $(wc -l <"$tmp/waits" | tr -d ' ')"
+check "five waits, each of a thirty seconds longer range than the one before" "yes 5" "$waits_ok $(wc -l <"$tmp/waits" | tr -d ' ')"
+
+# What the developer's MAVEN_ARGS holds stays, and -U is added once.
+MAVEN_ARGS="-T 2" run "1|$never" >/dev/null
+check "MAVEN_ARGS that is set keeps its value and gets -U" "build|-T 2|build|-U -T 2" "$(paste -sd'|' "$tmp/runs" | cut -d'|' -f1-4)"
+MAVEN_ARGS="-U -T 2" run "1|$never" >/dev/null
+check "MAVEN_ARGS that has -U is left alone" "build|-U -T 2|build|-U -T 2" "$(paste -sd'|' "$tmp/runs" | cut -d'|' -f1-4)"
 
 for command in task "$tmp/bin/mvnw"; do
   COMMAND=$command run "1|$never" >/dev/null
