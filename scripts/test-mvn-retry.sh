@@ -22,8 +22,8 @@ check() {
 extract() { sed -n "/<<'EOF'/,/^EOF\$/p" "$1" | sed '1d;$d'; }
 extract docker/java-jvm.Dockerfile >"$tmp/jvm"
 extract docker/java-native.Dockerfile >"$tmp/native"
-check "the JVM Dockerfile carries the script" yes "$(test -s "$tmp/jvm" && echo yes || echo no)"
-check "the native Dockerfile carries the script" yes "$(test -s "$tmp/native" && echo yes || echo no)"
+check "the JVM Dockerfile carries the script" yes "$([[ -s $tmp/jvm ]] && echo yes || echo no)"
+check "the native Dockerfile carries the script" yes "$([[ -s $tmp/native ]] && echo yes || echo no)"
 check "both carry the same script" yes "$(cmp -s "$tmp/jvm" "$tmp/native" && echo yes || echo no)"
 if command -v shellcheck >/dev/null; then
   check "the script passes shellcheck" yes "$(shellcheck --shell=bash --severity=warning "$tmp/jvm" >&2 && echo yes || echo no)"
