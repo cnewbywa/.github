@@ -1,6 +1,10 @@
 # Native image for one service of a Maven monorepo.
 # Context: the monorepo root. Build argument: SERVICE=<folder below services/>.
 # Compiled on Debian 13 so the binary never needs a newer glibc than the runtime has.
+# Maven's repository and distribution from an earlier build, so that they are not downloaded again:
+# empty unless the build is given "--build-context maven-cache=<a folder with repository/ and wrapper/>".
+FROM scratch AS maven-cache
+
 FROM debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS build
 ARG TARGETARCH
 # Liberica NIK from BellSoft's release archive; Renovate updates the release and checksums.
@@ -58,6 +62,7 @@ for attempt in 1 2 3 4 5 6; do
 done
 exit "$status"
 EOF
+COPY --from=maven-cache / /root/.m2/
 WORKDIR /src
 COPY . .
 RUN mvn-retry ./mvnw -B -ntp -Pnative -pl "services/${SERVICE}" -am package -DskipTests -Dspotless.check.skip=true \
