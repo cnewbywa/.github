@@ -19,3 +19,4 @@ tasks:
       - bash scripts/test-setup.sh
       - bash scripts/test-mvn-retry.sh
       - bash scripts/test-pr-images.sh
+      - bash scripts/test-clean-actions-cache.sh

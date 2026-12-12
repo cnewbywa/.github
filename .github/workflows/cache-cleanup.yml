@@ -1,0 +1,29 @@
+name: Actions cache cleanup
+# Deletes the caches that nothing will use again (see scripts/clean-actions-cache.sh). Called from a
+# scheduled workflow of a repository whose caches come close to GitHub's 10 GB.
+on:
+  workflow_call:
+    inputs:
+      dry-run:
+        description: Only list what would be deleted
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  clean:
+    permissions:
+      contents: read
+      actions: write
+      pull-requests: read
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: cnewbywa/.github
+          persist-credentials: false
+      - run: scripts/clean-actions-cache.sh "$GITHUB_REPOSITORY" ${DRY_RUN:+--dry-run}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry-run && 'yes' || '' }}
