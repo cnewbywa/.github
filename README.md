@@ -79,7 +79,8 @@ is what a job of the default branch downloaded earlier. A download that fails an
 
 A repository gets 10 GB of Actions cache, and the oldest entries are evicted beyond that. Trivy saves its database, a
 gigabyte, every day, and merged pull requests leave their caches behind, so a repository with large caches calls
-`cache-cleanup.yml` daily (`scripts/clean-actions-cache.sh`; with `--dry-run` it only lists).
+`cache-cleanup.yml` daily (`scripts/clean-actions-cache.sh`; with `--dry-run` it only lists). The calling job must grant
+`actions: write` and `pull-requests: read`; the workflow's header shows a caller.
 
 ## Container images
 

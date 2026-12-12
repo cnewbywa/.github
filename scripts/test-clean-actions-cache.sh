@@ -17,13 +17,25 @@ check() { # <what> <expected> <got>
 }
 
 mkdir "$tmp/bin"
+# Answers as GitHub does (one JSON document per page) and applies --jq as gh does; anything else than
+# the three calls of the script fails.
 cat >"$tmp/bin/gh" <<'F'
 #!/usr/bin/env bash
-case "$*" in
-  *"-X DELETE"*) echo "${4##*/}" >>"$FAKE_DELETED" ;;
-  *actions/caches*) [[ -z ${FAKE_FAIL_CACHES:-} ]] || exit 1; cat "$FAKE_CACHES" ;;
-  *pulls*) [[ -z ${FAKE_FAIL_PULLS:-} ]] || exit 1; cat "$FAKE_PULLS" ;;
-esac
+if [[ $* == "api -X DELETE repos/owner/repo/actions/caches/"* ]]; then
+  [[ ${4##*/} != "${FAKE_FAIL_DELETE:-}" ]] || exit 1
+  echo "${4##*/}" >>"$FAKE_DELETED"
+elif [[ $1 $2 == "api --paginate" && $4 == --jq && $3 == "repos/owner/repo/actions/caches?per_page=100" ]]; then
+  [[ -z ${FAKE_FAIL_CACHES:-} ]] || exit 1
+  # Two pages.
+  head -n 5 "$FAKE_CACHES" | jq -s '{total_count: 11, actions_caches: .}' | jq -c "$5"
+  tail -n +6 "$FAKE_CACHES" | jq -s '{total_count: 11, actions_caches: .}' | jq -c "$5"
+elif [[ $1 $2 == "api --paginate" && $4 == --jq && $3 == "repos/owner/repo/pulls?state=open&per_page=100" ]]; then
+  [[ -z ${FAKE_FAIL_PULLS:-} ]] || exit 1
+  jq -s 'map({number: .})' "$FAKE_PULLS" | jq -r "$5"
+else
+  echo "unexpected call: gh $*" >&2
+  exit 1
+fi
 F
 chmod +x "$tmp/bin/gh"
 export PATH="$tmp/bin:$PATH" FAKE_DELETED="$tmp/deleted" FAKE_CACHES="$tmp/caches" FAKE_PULLS="$tmp/pulls"
@@ -64,6 +76,10 @@ check "but says what it would" "would delete 4 caches, 4 MB" "$(tail -n 1 "$tmp/
 
 : >"$FAKE_PULLS"
 check "with no open pull request, all their caches go" "1 2 4 10 11" "$(run)"
+
+echo 8 >"$FAKE_PULLS"
+check "a delete that fails does not stop the others" "1 4 10" "$(FAKE_FAIL_DELETE=2 run)"
+check "and is not counted" "deleted 3 caches, 3 MB" "$(tail -n 1 "$tmp/out")"
 
 check "a failed list of pull requests deletes nothing" "exit 1" "$(FAKE_FAIL_PULLS=1 run)"
 check "a failed list of caches deletes nothing" "exit 1" "$(FAKE_FAIL_CACHES=1 run)"

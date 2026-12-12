@@ -1,6 +1,13 @@
 name: Actions cache cleanup
 # Deletes the caches that nothing will use again (see scripts/clean-actions-cache.sh). Called from a
-# scheduled workflow of a repository whose caches come close to GitHub's 10 GB.
+# scheduled workflow of a repository whose caches come close to GitHub's 10 GB. The caller's job has
+# to grant what the job below asks for (a called workflow cannot raise its caller's rights):
+#
+#   on: {schedule: [{cron: "23 3 * * *"}], workflow_dispatch: {}}
+#   jobs:
+#     clean:
+#       permissions: {contents: read, actions: write, pull-requests: read}
+#       uses: cnewbywa/.github/.github/workflows/cache-cleanup.yml@main
 on:
   workflow_call:
     inputs:

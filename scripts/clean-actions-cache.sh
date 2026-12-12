@@ -37,11 +37,12 @@ bytes=0
 while IFS=$'\t' read -r id size ref key; do
   [[ -n $id ]] || continue
   echo "$((size / 1048576)) MB  $ref  ${key:0:80}"
+  if [[ -z $dry_run ]]; then
+    # It may be gone already: GitHub evicts on its own. Not counted then.
+    gh api -X DELETE "repos/$repo/actions/caches/$id" >/dev/null || { echo "could not delete cache $id" >&2; continue; }
+  fi
   count=$((count + 1))
   bytes=$((bytes + size))
-  [[ -z $dry_run ]] || continue
-  # It may be gone already: GitHub evicts on its own.
-  gh api -X DELETE "repos/$repo/actions/caches/$id" >/dev/null || echo "could not delete cache $id" >&2
 done <<<"$doomed"
 
 verb=deleted
