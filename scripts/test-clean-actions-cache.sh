@@ -21,15 +21,17 @@ mkdir "$tmp/bin"
 # the three calls of the script fails.
 cat >"$tmp/bin/gh" <<'F'
 #!/usr/bin/env bash
-if [[ $* == "api -X DELETE repos/owner/repo/actions/caches/"* ]]; then
+caches="repos/owner/repo/actions/caches?per_page=100"
+pulls="repos/owner/repo/pulls?state=open&per_page=100"
+if [[ "$*" == "api -X DELETE repos/owner/repo/actions/caches/"* ]]; then
   [[ ${4##*/} != "${FAKE_FAIL_DELETE:-}" ]] || exit 1
   echo "${4##*/}" >>"$FAKE_DELETED"
-elif [[ $1 $2 == "api --paginate" && $4 == --jq && $3 == "repos/owner/repo/actions/caches?per_page=100" ]]; then
+elif [[ "$1 $2 $4" == "api --paginate --jq" && $3 == "$caches" ]]; then
   [[ -z ${FAKE_FAIL_CACHES:-} ]] || exit 1
   # Two pages.
   head -n 5 "$FAKE_CACHES" | jq -s '{total_count: 11, actions_caches: .}' | jq -c "$5"
   tail -n +6 "$FAKE_CACHES" | jq -s '{total_count: 11, actions_caches: .}' | jq -c "$5"
-elif [[ $1 $2 == "api --paginate" && $4 == --jq && $3 == "repos/owner/repo/pulls?state=open&per_page=100" ]]; then
+elif [[ "$1 $2 $4" == "api --paginate --jq" && $3 == "$pulls" ]]; then
   [[ -z ${FAKE_FAIL_PULLS:-} ]] || exit 1
   jq -s 'map({number: .})' "$FAKE_PULLS" | jq -r "$5"
 else
