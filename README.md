@@ -77,6 +77,11 @@ the build as `maven-cache`; it never saves it), so they fetch only what is missi
 is what a job of the default branch downloaded earlier. A download that fails and may work later is tried again
 (`scripts/mvn-retry.sh`).
 
+A repository gets 10 GB of Actions cache, and the oldest entries are evicted beyond that. Trivy saves its database, a
+gigabyte, every day, and merged pull requests leave their caches behind, so a repository with large caches calls
+`cache-cleanup.yml` daily (`scripts/clean-actions-cache.sh`; with `--dry-run` it only lists). The calling job must grant
+`actions: write` and `pull-requests: read`; the workflow's header shows a caller.
+
 ## Container images
 
 `docker/` holds the shared templates. Runtime bases are pinned by digest and must be ones Trivy can

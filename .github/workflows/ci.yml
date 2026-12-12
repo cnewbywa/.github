@@ -20,6 +20,7 @@ jobs:
       - run: scripts/test-setup.sh
       - run: scripts/test-mvn-retry.sh
       - run: scripts/test-pr-images.sh
+      - run: scripts/test-clean-actions-cache.sh
       # setup.sh must also run on the bash that macOS ships. That version is final, so the pin is too.
       - name: Test setup.sh with bash 3.2
         run: >-
