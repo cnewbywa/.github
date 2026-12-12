@@ -11,6 +11,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The shared scripts, away from the repository's own files.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: cnewbywa/.github
+          path: ci-scripts
+          persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: liberica
@@ -21,7 +27,11 @@ jobs:
         with:
           path: ~/.m2/wrapper/dists
           key: maven-wrapper-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/maven-wrapper.properties') }}
-      # Maven Central downloads fail now and then; one failure should not fail the job.
-      - name: Fetch Maven
-        run: for i in 1 2 3 4 5; do ./mvnw -B -ntp -q --version && exit 0; sleep $((i * 10)); done; exit 1
+      # Maven Central downloads fail now and then (and answer 429), and the action below cannot try
+      # again: fetch Maven and the dependencies first, with retries.
+      # Only a head start: when it fails (for example a dependency that needs a token), the action
+      # below does what it did before.
+      - name: Fetch Maven and the dependencies
+        continue-on-error: true
+        run: ci-scripts/scripts/mvn-retry.sh ./mvnw -B -ntp dependency:go-offline
       - uses: advanced-security/maven-dependency-submission-action@a64327a7329c9939cf675e458452febe1894a70c # v6.0.1

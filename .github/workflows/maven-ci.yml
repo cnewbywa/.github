@@ -18,6 +18,8 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-26.04
+    # A rerun after a failed download adds waits of up to eight minutes.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -58,11 +60,9 @@ jobs:
         with:
           path: ~/.m2/wrapper/dists
           key: maven-wrapper-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('repo/**/maven-wrapper.properties') }}
-      # Maven Central downloads fail now and then; one failure should not fail the job.
-      - name: Fetch Maven
-        run: for i in 1 2 3 4 5; do ./mvnw -B -ntp -q --version && exit 0; sleep $((i * 10)); done; exit 1
-        working-directory: repo
-      - run: task test
+      # Maven Central downloads fail now and then (and answer 429): a failed download, of Maven or of a
+      # dependency, is tried again; any other failure is not.
+      - run: ../.github/scripts/mvn-retry.sh task test
         working-directory: repo
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -72,7 +72,7 @@ jobs:
           inputs.sonar-project-key != '' &&
           (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         run: >-
-          ./mvnw -B -ntp org.sonarsource.scanner.maven:sonar-maven-plugin:5.9.0.7382:sonar
+          ../.github/scripts/mvn-retry.sh ./mvnw -B -ntp org.sonarsource.scanner.maven:sonar-maven-plugin:5.9.0.7382:sonar
           -Dsonar.host.url=https://sonarcloud.io
           -Dsonar.organization=cnewbywa
           -Dsonar.projectKey="$PROJECT_KEY"
