@@ -61,19 +61,20 @@ jobs:
           password: ${{ github.token }}
       # The test and native jobs keep Maven's repository and distribution in the Actions cache. The
       # image builds start from them, so that only what is missing comes from Maven Central, which
-      # limits how much an address may download. Restored, never saved, here.
+      # limits how much an address may download. Restored, never saved, here; and only on the default
+      # branch, so that nothing another branch cached can end up in a published image.
       - name: Month for the cache key
         id: month
         run: echo "value=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
       - name: Restore the Maven repository
-        if: hashFiles('repo/mvnw') != '' && inputs.variant != 'native'
+        if: hashFiles('repo/mvnw') != '' && inputs.variant != 'native' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository
           key: maven-repo-${{ runner.os }}-${{ steps.month.outputs.value }}-${{ hashFiles('repo/**/pom.xml') }}
           restore-keys: maven-repo-${{ runner.os }}-${{ steps.month.outputs.value }}-
       - name: Restore the Maven repository of the native build
-        if: hashFiles('repo/mvnw') != '' && inputs.variant == 'native'
+        if: hashFiles('repo/mvnw') != '' && inputs.variant == 'native' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository
@@ -82,7 +83,7 @@ jobs:
             maven-native-${{ runner.os }}-${{ runner.arch }}-${{ steps.month.outputs.value }}-
             maven-repo-${{ runner.os }}-${{ steps.month.outputs.value }}-
       - name: Restore the Maven distribution
-        if: hashFiles('repo/mvnw') != ''
+        if: hashFiles('repo/mvnw') != '' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/wrapper/dists
@@ -90,8 +91,8 @@ jobs:
       # Only these two folders go into the build: never a settings.xml.
       - name: Hand the Maven files to the build
         run: |
-          mkdir -p "$RUNNER_TEMP/m2/repository" "$RUNNER_TEMP/m2/wrapper"
-          if [[ -d ~/.m2/repository ]]; then rmdir "$RUNNER_TEMP/m2/repository" && mv ~/.m2/repository "$RUNNER_TEMP/m2/repository"; fi
+          mkdir -p "$RUNNER_TEMP/m2/wrapper"
+          if [[ -d ~/.m2/repository ]]; then mv ~/.m2/repository "$RUNNER_TEMP/m2/repository"; fi
           if [[ -d ~/.m2/wrapper/dists ]]; then mv ~/.m2/wrapper/dists "$RUNNER_TEMP/m2/wrapper/dists"; fi
       - name: Build for checking
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
