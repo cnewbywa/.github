@@ -72,6 +72,11 @@ Central limits downloads per address, so the test and native jobs reuse their ca
 changes within a month. Each month's first run downloads everything once: starting from last
 month's cache would carry old and bad files forward for good.
 
+The image builds that are published start from that cache too (`container-publish.yml` restores it and hands it to
+the build as `maven-cache`; it never saves it), so they fetch only what is missing. What goes into an image from there
+is what a job of the default branch downloaded earlier. A download that fails and may work later is tried again
+(`scripts/mvn-retry.sh`).
+
 ## Container images
 
 `docker/` holds the shared templates. Runtime bases are pinned by digest and must be ones Trivy can

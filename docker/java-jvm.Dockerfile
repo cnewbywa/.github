@@ -1,5 +1,9 @@
 # JVM image for one service of a Maven monorepo.
 # Context: the monorepo root. Build argument: SERVICE=<folder below services/>.
+# Maven's repository and distribution from an earlier build, so that they are not downloaded again:
+# empty unless the build is given "--build-context maven-cache=<a folder with repository/ and wrapper/>".
+FROM scratch AS maven-cache
+
 FROM bellsoft/liberica-openjdk-debian:25 AS build
 ARG SERVICE
 # Without unzip the Maven wrapper fetches the tar.gz, which fails its pinned zip checksum.
@@ -38,6 +42,7 @@ for attempt in 1 2 3 4 5 6; do
 done
 exit "$status"
 EOF
+COPY --from=maven-cache / /root/.m2/
 WORKDIR /src
 COPY . .
 RUN mvn-retry ./mvnw -B -ntp -pl "services/${SERVICE}" -am package -DskipTests -Dspotless.check.skip=true \
